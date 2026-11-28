@@ -66,6 +66,7 @@ def apply_visual_preferences(window):
     window.dashboard.set_theme(window.theme)
     window.system_card.set_theme(window.theme)
     window.stage_bar.set_theme(window.theme)
+    window.style_oliver()
     window.tools_panel.set_theme(window.theme)
     if hasattr(window, 'notification_inbox'):
         window.notification_inbox.set_theme(window.theme)
