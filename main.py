@@ -29,7 +29,7 @@ from idle_behavior import IdleBehavior
 from shell_motion import ShellMotion
 import ignite_motion
 import motion_trace
-from content_layer import ContentLayer
+from content_layer import ContentLayer, centered_content_left
 import overlay_fit
 from motion_policy import effective_reduced_motion
 from visual_shell import apply_visual_preferences, style_legacy_panels, STATIC_CHARGING_PHASE
@@ -175,6 +175,9 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
                             
         self.event_title, self.event_text = "", ""
         self.revert_timer = QTimer(self); self.revert_timer.setSingleShot(True); self.revert_timer.timeout.connect(lambda: self.change_state("Idle"))
+        self._pending_notification_timer = QTimer(self)
+        self._pending_notification_timer.setSingleShot(True)
+        self._pending_notification_timer.timeout.connect(self.flush_pending_notification)
         
         self.load_settings()
         self.initialize_upgrade()
@@ -769,8 +772,9 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
     def update_island_geometry(self, rect, radius):
         if not hasattr(self, 'island_root'): return
         width, height = self._content_size
-        self.content_container.setGeometry(int((rect.width() - width) / 2), 0, width, height)
-        self.island_root.setGeometry(int(rect.x()), int(rect.y()), int(rect.width()), int(rect.height()))
+        left = int(rect.x())
+        self.content_container.setGeometry(centered_content_left(rect, width) - left, 0, width, height)
+        self.island_root.setGeometry(left, int(rect.y()), int(rect.width()), int(rect.height()))
         if self.island_root.isHidden():
             return  # A moving snapshot is clipped while painting; the mask waits for rest.
         path = QPainterPath()
@@ -969,6 +973,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         self.notification_title, self.notification_message = title, text
         self.notification_kind = 'card'
         if not force:
+            self._pending_notification = None
             self.daisy_eyes.react('curious', 1.4)   # a quick look at what arrived
         if self.current_state == "Notify": self.update_feature_view(); self.execute_liquid_transition()
         else: self.change_state("Notify")
@@ -1638,8 +1643,10 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         if new != 'Hidden':
             self.idle_behavior.note_interaction()
         self.execute_liquid_transition()
-        if previous == 'Hover' and new == 'Idle' and self._pending_notification:
-            QTimer.singleShot(MOTION['close'] + 300, self.flush_pending_notification)
+        if new != 'Idle':
+            self._pending_notification_timer.stop()
+        elif previous == 'Hover' and self._pending_notification:
+            self._pending_notification_timer.start(MOTION['close'] + 300)
 
     def set_autohide_delay(self, seconds):
         self.idle_behavior.set_timeout(seconds)
@@ -1920,6 +1927,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
     def closeEvent(self, event):
         self.shutdown_modes()
         self.status_icon.set_active(False)
+        self._pending_notification_timer.stop()
         for timer in (self.power_timer, self.master_timer, self.anim_timer, self.hit_timer, self.revert_timer):
             timer.stop()
         if getattr(self, 'spectrum_monitor', None) is not None:

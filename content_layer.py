@@ -12,6 +12,10 @@ from PyQt6.QtWidgets import QApplication, QWidget
 SOFTEN = 6  # downscale factor for the cheap blur used while content arrives
 
 
+def centered_content_left(rect, width):
+    return int(rect.center().x() - width / 2)
+
+
 def _soften(pixmap):
     """A blurred copy: shrink, then smoothly scale back up."""
     size = pixmap.size()
@@ -113,7 +117,7 @@ class ContentLayer:
         """Draw the snapshot where the live content sits; the caller clips it."""
         if not self.active or self.pixmap is None or self._opacity <= 0.:
             return
-        x = int(rect.x()) + int((rect.width() - self.width) / 2)
+        x = centered_content_left(rect, self.width)
         y = int(rect.y()) + self.rise
         painter.save()
         if self.sharpness < 1. and self.soft is not None:

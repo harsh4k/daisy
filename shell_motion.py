@@ -125,12 +125,10 @@ class ShellMotion(QObject):
         # Ignite springs every resize between visible shapes; the edge line, page
         # swaps and the first frame keep their quiet eased timing.
         start = (window.island_w, window.island_h)
-        # After launch or a cancel there is no previous target; the pill's height says it.
-        was_pill = previous == 'Idle' if old is not None else abs(start[1] - window.IDLE_H) <= 8
-        # The squash only reads as a squash on a settled pill. Squeezing a half-open
-        # pill (or the edge line) makes the island shrink and vanish before it opens.
-        settled = start[1] >= window.IDLE_H - 4 and start[0] >= window.IDLE_W - 6
-        from_pill = was_pill and settled and state in ('Hover', 'Notify')
+        # Idle can be the target of a close that is still showing the expanded panel.
+        pill_size = old[2:4] if previous == 'Idle' else (window.IDLE_W, window.IDLE_H)
+        from_pill = (previous in (None, 'Idle') and start == pill_size
+                     and state in ('Hover', 'Notify'))
         springy = not (edge or page) and (old is not None or from_pill)
         # The card decides first, so the overlay can make room for it too.
         card = window.card_motion(state, previous, reduced=False)
