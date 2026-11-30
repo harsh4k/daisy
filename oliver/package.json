@@ -1,0 +1,12 @@
+{
+  "name": "oliver-workspace",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "pnpm --filter @oliver/mobile dev:web",
+    "lint": "pnpm --filter @oliver/mobile typecheck && cargo clippy --locked --workspace -- -D warnings",
+    "typecheck": "pnpm --filter @oliver/mobile typecheck",
+    "test": "pnpm --filter @oliver/mobile test && cargo test --locked --workspace",
+    "build": "pnpm --filter @oliver/mobile build"
+  }
+}

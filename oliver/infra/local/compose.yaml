@@ -1,0 +1,21 @@
+name: oliver-fixture
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: oliver_fixture
+      POSTGRES_USER: oliver_fixture_admin
+      POSTGRES_PASSWORD: ${OLIVER_FIXTURE_DB_ADMIN_PASSWORD:?Set a disposable admin password}
+      OLIVER_FIXTURE_DB_PASSWORD: ${OLIVER_FIXTURE_DB_PASSWORD:?Set a disposable fixture password}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./fixture-init.sql:/docker-entrypoint-initdb.d/fixture-init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "oliver_fixture", "-d", "oliver_fixture"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+volumes:
+  postgres-data:

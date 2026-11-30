@@ -1,0 +1,21 @@
+[package]
+name = "oliver-windows-worker"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+oliver-protocol = { path = "../protocol" }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = "0.1"
+tonic = { version = "0.14", features = ["tls-ring", "tls-native-roots"] }
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Security", "Win32_Storage_Packaging_Appx",
+    "Win32_System_RemoteDesktop", "Win32_System_StationsAndDesktops",
+    "Win32_System_SystemInformation", "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }

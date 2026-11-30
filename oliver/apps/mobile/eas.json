@@ -1,0 +1,13 @@
+{
+  "build": {
+    "android-alert-test": {
+      "distribution": "internal",
+      "environment": "preview",
+      "pnpm": "11.25.0",
+      "android": {
+        "image": "sdk-58",
+        "buildType": "apk"
+      }
+    }
+  }
+}

@@ -1,0 +1,97 @@
+syntax = "proto3";
+
+package oliver.v1;
+
+// The enrolled device identity comes from authenticated transport metadata.
+service WorkerService {
+  rpc OpenSession(stream WorkerFrame) returns (stream CoordinatorFrame);
+  rpc StartEffect(StartEffectRequest) returns (EffectPermit);
+}
+
+message WorkerFrame {
+  oneof frame {
+    WorkerHello hello = 1;
+    Heartbeat heartbeat = 2;
+    EffectResult effect_result = 3;
+  }
+}
+
+message CoordinatorFrame {
+  oneof frame {
+    WorkerSession session = 1;
+    TaskLease lease = 2;
+    StopRequested stop = 3;
+    EffectRecorded recorded = 4;
+  }
+}
+
+message WorkerHello {
+  uint32 protocol_major = 1;
+  uint32 protocol_minor = 2;
+  string boot_id = 3;
+  string interactive_session_id = 4;
+}
+
+message WorkerSession {
+  uint64 generation = 1;
+  uint32 protocol_minor = 2;
+}
+
+enum DesktopState {
+  DESKTOP_STATE_UNSPECIFIED = 0;
+  DESKTOP_STATE_LOCKED = 1;
+  DESKTOP_STATE_READY = 2;
+}
+
+message Heartbeat {
+  uint64 session_generation = 1;
+  DesktopState desktop_state = 2;
+}
+
+enum AppTarget {
+  APP_TARGET_UNSPECIFIED = 0;
+  APP_TARGET_NOTEPAD = 1;
+}
+
+message TaskLease {
+  string task_id = 1;
+  string attempt_id = 2;
+  uint64 intent_revision = 3;
+  AppTarget target = 4;
+  uint64 expires_unix_ms = 5;
+}
+
+message StartEffectRequest {
+  string attempt_id = 1;
+  uint64 session_generation = 2;
+  uint64 intent_revision = 3;
+}
+
+// Interpret the budget from the first local send, including any retries.
+message EffectPermit {
+  string permit_id = 1;
+  StartEffectRequest binding = 2;
+  uint32 start_budget_ms = 3;
+}
+
+enum EffectOutcome {
+  EFFECT_OUTCOME_UNSPECIFIED = 0;
+  EFFECT_OUTCOME_OPENED = 1;
+  EFFECT_OUTCOME_ALREADY_OPEN = 2;
+  EFFECT_OUTCOME_UNKNOWN = 3;
+  EFFECT_OUTCOME_NOT_STARTED = 4;
+}
+
+message EffectResult {
+  string permit_id = 1;
+  EffectOutcome outcome = 2;
+  string evidence_id = 3;
+}
+
+message StopRequested {
+  uint64 session_generation = 1;
+}
+
+message EffectRecorded {
+  string permit_id = 1;
+}

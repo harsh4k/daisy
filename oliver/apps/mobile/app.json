@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Oliver",
+    "slug": "oliver",
+    "version": "0.1.0",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "dev.oliver.mobile"
+    },
+    "ios": {
+      "bundleIdentifier": "dev.oliver.mobile"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-notifications",
+      ["expo-audio", {
+        "microphonePermission": "Allow Oliver to record a voice command when you tap the microphone control.",
+        "enableBackgroundRecording": false,
+        "enableBackgroundPlayback": false
+      }]
+    ],
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}

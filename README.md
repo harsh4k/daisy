@@ -18,6 +18,8 @@
 
 ---
 
+The [Oliver developer preview](oliver/README.md) adds a separately configured Windows voice assistant, coordinator, and phone client. Its setup and verification steps are in the preview guide.
+
 ## Install
 
 Open **PowerShell** (no admin needed) and run:
