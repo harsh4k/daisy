@@ -3,13 +3,9 @@ import copy
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import unittest
-import tempfile
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from PyQt6.QtCore import QRect
-from PIL import Image
-from PyQt6.QtGui import QMovie
 from PyQt6.QtWidgets import QApplication
 from settings_draft import create_draft, validate_draft
 from settings_window import SettingsDialog
@@ -42,8 +38,9 @@ class VisualSettingsTests(unittest.TestCase):
         self.assertEqual(draft['surface_treatment'], 'neutral')
         self.assertEqual(draft['motion_mode'], 'auto')
         self.assertFalse(draft['decorative_effects_enabled'])
-        for key, value in original.items():
-            self.assertEqual(draft[key], value)
+        self.assertEqual(draft['theme'], original['theme'])
+        self.assertEqual(draft['animation_style'], original['animation_style'])
+        self.assertNotIn('idle_icon', draft)
         for key, bad in [('surface_treatment', 'blue'), ('motion_mode', []),
                          ('decorative_effects_enabled', 1)]:
             invalid = dict(draft, **{key: bad})
@@ -66,19 +63,19 @@ class VisualSettingsTests(unittest.TestCase):
             self.assertEqual(saved, [])
             self.assertTrue(dialog.apply_changes())
             self.assertEqual(saved[0]['surface_treatment'], 'tinted')
-            self.assertEqual(saved[0]['idle_icon'], 'Orbit')
+            self.assertNotIn('idle_icon', saved[0])
             self.assertEqual(saved[0]['city'], 'Mumbai, India')
         finally:
             dialog.reject()
             dialog.deleteLater()
 
-    def test_preview_reduced_motion_stops_background_and_idle_loops(self):
+    def test_preview_reduced_motion_stops_background_and_eye_loops(self):
         dialog = SettingsDialog({'idle_icon': 'Orbit'}, lambda _: (True, ''))
         try:
             dialog.show()
             dialog.controls['motion_mode'].setCurrentIndex(1)
             APP.processEvents()
-            self.assertTrue(dialog.preview.icon.loop_timer.isActive())
+            self.assertTrue(dialog.preview.eyes._anim_timer.isActive())
             self.assertFalse(dialog.preview._timer.isActive())
             dialog.preview.set_view('Expanded')
             APP.processEvents()
@@ -90,8 +87,8 @@ class VisualSettingsTests(unittest.TestCase):
             self.assertFalse(dialog.preview._timer.isActive())
             dialog.preview.set_view('Compact')
             APP.processEvents()
-            self.assertFalse(dialog.preview.icon.loop_timer.isActive())
-            self.assertEqual(dialog.preview.icon.style_name, 'Orbit')
+            self.assertFalse(dialog.preview.eyes._anim_timer.isActive())
+            self.assertTrue(dialog.preview.eyes.isVisible())
         finally:
             dialog.close()
             dialog.deleteLater()
@@ -108,27 +105,6 @@ class VisualSettingsTests(unittest.TestCase):
         finally:
             dialog.close()
             dialog.deleteLater()
-
-    def test_custom_gif_reduced_preview_stays_static_without_replacing_choice(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'idle.gif'
-            Image.new('RGB', (12, 12), 'purple').save(path, save_all=True,
-                append_images=[Image.new('RGB', (12, 12), 'grey')], duration=50, loop=0)
-            settings = dict(idle_icon='Custom GIF', custom_idle_icon=str(path),
-                            motion_mode='reduced', decorative_effects_enabled=True)
-            dialog = SettingsDialog(settings, lambda _: (True, ''))
-            try:
-                dialog.show()
-                APP.processEvents()
-                movie = dialog.preview.icon._movie
-                self.assertIsNotNone(movie)
-                self.assertNotEqual(movie.state(), QMovie.MovieState.Running)
-                self.assertEqual(dialog.draft['custom_idle_icon'], str(path))
-                self.assertEqual(dialog.preview.icon.style_name, 'Custom GIF')
-                self.assertFalse(dialog.preview.icon.pixmap().isNull())
-            finally:
-                dialog.close()
-                dialog.deleteLater()
 
     def test_cancel_visual_edits_never_calls_persistence(self):
         original = {'theme': 'Rose', 'idle_icon': 'Daisy'}

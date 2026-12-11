@@ -12,7 +12,24 @@ class PillEyesTests(unittest.TestCase):
             w.update_media(state, 'Song' if state != 'Idle' else '', 'Artist', '')
             w.update_content()
             self.assertFalse(w.daisy_eyes.isHidden(), state)
-        self.assertTrue(w.status_text.isHidden(), 'no timer, no clock text: the eyes are the face')
+        self.assertTrue(w.focus_timer_label.isHidden(), 'the timer readout stays hidden when inactive')
+
+    def test_legacy_icon_preferences_cannot_restore_idle_decorations(self):
+        from settings_window import SettingsDialog
+
+        for style in ('Clock', 'Aurora', 'Orbit', 'Daisy', 'Custom GIF'):
+            with self.subTest(style=style):
+                w = self.window({'idle_icon': style, 'custom_idle_icon': 'missing.gif'})
+                self.assertIsNone(w.header_widget.findChild(type(w.album_art_thumb), 'IconLabel'))
+                self.assertIsNone(w.header_widget.findChild(type(w.album_art_thumb), 'TitleLabel'))
+                self.assertFalse(w.daisy_eyes.isHidden())
+                self.assertTrue(w.album_art_thumb.isHidden())
+                self.assertTrue(w.now_playing.isHidden())
+        dialog = SettingsDialog({'idle_icon': 'Daisy'}, lambda _: (True, ''))
+        self.addCleanup(dialog.close)
+        self.assertNotIn('idle_icon', dialog.controls)
+        self.assertNotIn('custom_idle_icon', dialog.controls)
+        self.assertEqual(type(dialog.preview.eyes), type(w.daisy_eyes))
 
     def test_eyes_are_centred_between_the_leading_and_trailing_slots(self):
         w = self.window({'motion_mode': 'reduced'})

@@ -37,17 +37,15 @@ class UiRegressionTests(unittest.TestCase):
         panel.minutes.setValue(17)
         self.assertFalse(any(b.isChecked() for b in panel.preset_buttons))
 
-    def test_plugged_battery_does_not_crop_idle_clock_in_any_shell(self):
+    def test_plugged_battery_does_not_crop_idle_eyes_in_any_shell(self):
         w = self.window({'motion_mode': 'reduced'})
         for style in ('Default', 'Liquid Glass', 'Notch Nook'):
             w.island_style = style
             w.change_state('Idle')
             w.publish_battery({'percent': 100, 'plugged': True, 'secsleft': 0})
-            w.status_text.setText('Wed, 12:27 AM')
             w.header_layout.activate()
             QApplication.processEvents()
             self.assertFalse(w.battery_indicator.isVisible())
-            self.assertGreaterEqual(w.status_text.width(), w.status_text.fontMetrics().horizontalAdvance(w.status_text.text()))
-            icon = QRect(w.status_icon.mapTo(w, QPoint()), w.status_icon.size())
-            text = QRect(w.pill_face().mapTo(w, QPoint()), w.pill_face().size())
+            icon = QRect(w.leading_spacer.mapTo(w, QPoint()), w.leading_spacer.size())
+            text = QRect(w.daisy_eyes.mapTo(w, QPoint()), w.daisy_eyes.size())
             self.assertLessEqual(abs(icon.united(text).united(QRect(w.trailing_slot.mapTo(w, QPoint()), w.trailing_slot.size())).center().x() - w.get_island_rect().center().x()), 1)

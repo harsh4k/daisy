@@ -36,7 +36,6 @@ class DashboardTests(unittest.TestCase):
         p = self.panel()
         p.update_media('Playing', 'A very long track title ' * 15, 'Long artist ' * 15, '')
         p.update_timeline(63, 240)
-        p.set_glance('tools', 'Focus', 'Ready · 25 min', '25:00')
         APP.processEvents()
         self.assertEqual(p.elapsed.text(), '1:03')
         self.assertEqual(p.duration.text(), '4:00')
@@ -47,6 +46,7 @@ class DashboardTests(unittest.TestCase):
         for button in p.glances.values():
             bounds = QRect(button.mapTo(p, QPoint()), button.size())
             self.assertTrue(p.rect().contains(bounds), button.key)
+            self.assertGreaterEqual(bounds.height(), 40, button.key)
         self.assertLessEqual(p.title.width(), p.media_card.width())
         self.assertEqual(p.title.toolTip(), 'A very long track title ' * 15)
 

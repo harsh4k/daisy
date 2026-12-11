@@ -82,6 +82,8 @@ class ContentLayer:
         """Picture the content as it is now and hide the live widgets."""
         window = self.window
         container = window.content_container
+        if self.active and window.island_root.isHidden():
+            return  # Reversal begins from the picture already on screen.
         self.pixmap = self.soft = None
         focus = QApplication.focusWidget()
         if focus is not None and window.island_root.isAncestorOf(focus):

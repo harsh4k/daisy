@@ -81,13 +81,18 @@ class IgniteWindowTests(unittest.TestCase):
         self.assertEqual(w.ignite_phase, 0.)
         self.assertIsNone(w.content_container.graphicsEffect(), 'no live graphics effect at rest')
 
-    def test_opening_springs_past_its_size_and_sharpens_content_without_rim(self):
+    def test_hover_opens_in_one_direction_without_blackout_or_rim(self):
         w = self.window({'motion_mode': 'full'})
         w.change_state('Hover')
-        samples = self.sample(w, 700)
-        self.assertGreater(max(s[0] for s in samples), 624, 'the shell should overshoot, then settle')
+        w.anim_group.setCurrentTime(100)
+        self.assertGreaterEqual(w.content_layer.opacity(), .72)
+        self.assertIsNotNone(w.content_layer.pixmap)
+        samples = self.sample(w, 260)
+        widths = [s[0] for s in samples]
+        self.assertEqual(widths, sorted(widths))
+        self.assertLessEqual(max(widths), 624)
         self.assertFalse(any(0. < s[2] < 1. for s in samples), 'opening it yourself stays quiet: no rim light')
-        self.assertTrue(any(s[3] for s in samples), 'content should arrive as a soft snapshot, then sharpen')
+        self.assertFalse(any(s[3] for s in samples), 'hover content stays sharp')
         self.assert_settled(w, (624, 272))
 
     def test_notification_arrival_uses_ignite_and_settles(self):
@@ -137,7 +142,7 @@ class IgniteWindowTests(unittest.TestCase):
     def test_snapshot_paints_inside_the_island_while_moving(self):
         w = self.window({'motion_mode': 'full'})
         w.change_state('Hover')
-        QTest.qWait(320)
+        QTest.qWait(100)
         layer = w.content_layer
         self.assertTrue(layer.active)
         self.assertTrue(w.island_root.isHidden(), 'live widgets rest while the shell moves')

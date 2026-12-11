@@ -5,7 +5,6 @@ from PyQt6.QtCore import QPoint
 from PyQt6.QtTest import QTest
 import test_hover
 import settle
-import ignite_motion as ignite
 
 
 class HoverOpenMotionTests(unittest.TestCase):
@@ -73,7 +72,7 @@ class HoverOpenMotionTests(unittest.TestCase):
             self.assertTrue(settle.settle_shell(w))
             self.assertEqual((w.island_w, w.island_h), (624, 272))
 
-    def test_squash_only_applies_to_a_settled_pill(self):
+    def test_opening_a_settled_pill_never_pinches_or_overshoots(self):
         w = self.window()
         self.go(w, 'Hover')
         self.assertTrue(settle.settle_shell(w))
@@ -81,9 +80,11 @@ class HoverOpenMotionTests(unittest.TestCase):
         self.assertTrue(settle.settle_shell(w))
         self.assertEqual((w.island_w, w.island_h), (w.IDLE_W, w.IDLE_H))
         self.go(w, 'Hover')
-        samples = self.frames(w, ignite.SQUASH_OPEN['squash'] - 10)
+        samples = [(w.IDLE_W, w.IDLE_H, w.get_island_rect().top())] + self.frames(w, 250)
         self.assertTrue(samples)
-        self.assertLess(min(width for width, _, _ in samples), w.IDLE_W)  # the squash is still there
+        widths = [width for width, _, _ in samples]
+        self.assertEqual(widths, sorted(widths))
+        self.assertEqual(widths[-1], 624)
 
 
     def test_motion_snapshot_is_transparent_so_no_grey_panel_flashes(self):

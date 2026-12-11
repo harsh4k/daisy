@@ -1,7 +1,7 @@
 """Small native Settings forms; all edits target a detached draft callback."""
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFormLayout,
+    QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from settings_draft import CHOICES
 
@@ -48,7 +48,7 @@ class SettingsPages:
         checkbox.setChecked(self.draft[key])
         checkbox.toggled.connect(lambda value: self.changed(key, value))
         self.controls[key] = checkbox
-        form.addRow('', checkbox)
+        form.addRow(checkbox)
 
     def appearance(self):
         page, form = self._form('Preview changes before saving.')
@@ -59,27 +59,12 @@ class SettingsPages:
                      ('Reduced — immediate changes', 'reduced')])
         self._check(form, 'Enable decorative effects', 'decorative_effects_enabled')
         for title, key in (('Color theme', 'theme'), ('Shell style', 'island_style'),
-                           ('Background motion', 'animation_style'), ('Idle icon', 'idle_icon')):
+                           ('Background motion', 'animation_style')):
             self._combo(form, title, key, [(value, value) for value in CHOICES[key]])
-        line = QHBoxLayout()
-        path = QLineEdit(self.draft['custom_idle_icon'])
-        path.setPlaceholderText('Choose your own animated GIF')
-        path.setAccessibleName('Custom idle GIF path')
-        path.textChanged.connect(lambda value: self.changed('custom_idle_icon', value))
-        self.controls['custom_idle_icon'] = path
-        line.addWidget(path)
-        button = QPushButton('Browse…')
-        def browse():
-            file, _ = QFileDialog.getOpenFileName(page, 'Choose idle animation', '', 'GIF animation (*.gif)')
-            if file:
-                path.setText(file)
-        button.clicked.connect(browse)
-        line.addWidget(button)
-        form.addRow('Custom GIF', line)
         self._combo(form, 'Auto-hide after', 'autohide_delay',
                     [('Off', 0), ('5 seconds', 5), ('10 seconds', 10), ('30 seconds', 30)])
         note = QLabel('Decorative effects animate the background when motion allows. '
-                      'Reduced motion shows idle icons as still images. The edge line stays black.')
+                      'Reduced motion keeps the eyes still. The edge line stays black.')
         note.setWordWrap(True)
         form.addRow(note)
         return page
@@ -123,11 +108,6 @@ class SettingsPages:
     def general(self):
         page, form = self._form('Local status and recovery. Diagnostics stay on this computer.')
         self._check(form, 'Start Daisy when I sign in', 'start_with_windows')
-        self._check(form, 'Keep a notification inbox', 'notification_inbox_enabled')
-        note = QLabel('The inbox keeps notifications that apps published to Windows. '
-                      'Daisy reads nothing else, and nothing is kept until you ask for it.')
-        note.setWordWrap(True)
-        form.addRow(note)
         self._check(form, 'Use compatibility mode', 'compatibility_mode')
         info = self.diagnostics
         for title, keys in (('Version', ('version',)), ('Installed path', ('path', 'installed_path')),

@@ -93,73 +93,134 @@ def _release(pointer):
         ctypes.WINFUNCTYPE(c_ulong, c_void_p)(table[2])(pointer)
 
 
+def _render_device(enumerator):
+    device = c_void_p()
+    _call(enumerator, 4, 0, 0, byref(device), types=(c_uint32, c_uint32, POINTER(c_void_p)))
+    return device
+
+
+def _device_id(device):
+    address = c_void_p()
+    _call(device, 5, byref(address), types=(POINTER(c_void_p),))
+    try:
+        return ctypes.wstring_at(address)
+    finally:
+        ctypes.windll.ole32.CoTaskMemFree(address)
+
+
+def _default_id(enumerator):
+    device = _render_device(enumerator)
+    try:
+        return _device_id(device)
+    finally:
+        _release(device)
+
+
+def decode_packet(data, channels, width, floating=False):
+    """Average a block of interleaved float or signed PCM into mono samples."""
+    block = channels * width
+    scale = 1 << (width * 8 - 1)
+    if floating:
+        samples = struct.unpack('<%df' % (len(data) // 4), data)
+        return [sum(samples[start:start + channels]) / channels for start in range(0, len(samples), channels)]
+    return [sum(int.from_bytes(data[start + ch * width:start + (ch + 1) * width],
+                               'little', signed=True) for ch in range(channels)) / (scale * channels)
+            for start in range(0, len(data) - block + 1, block)]
+
+
 class SpectrumMonitor(QThread):
     """Emits bar heights about 30 times a second while it runs. start()/stop() as needed."""
     levels_ready = pyqtSignal(list)
 
-    def __init__(self, bars=24, parent=None):
+    def __init__(self, bars=6, parent=None):
         super().__init__(parent)
         self.bars = bars
-        self._running = False
         self.error = ''
 
-    def stop(self):
-        self._running = False
-        return self.wait(1500)
+    def stop(self, *, wait=True):
+        self.requestInterruption()
+        return self.wait(1500) if wait else True
 
     def run(self):
-        self._running = True
         ole = ctypes.oledll.ole32
         ole.CoInitializeEx(None, 0)
-        enumerator = device = client = capture = c_void_p()
-        enumerator, device, client, capture, fmt = c_void_p(), c_void_p(), c_void_p(), c_void_p(), POINTER(WAVEFORMATEX)()
+        enumerator = c_void_p()
         try:
             ole.CoCreateInstance(byref(GUID('{BCDE0395-E52F-467C-8E3D-C4579291692E}')), None, 1,
                                  byref(GUID('{A95664D2-9614-4F35-A746-DE8DB63617E6}')), byref(enumerator))
-            _call(enumerator, 4, 0, 0, byref(device), types=(c_uint32, c_uint32, POINTER(c_void_p)))
+            while not self.isInterruptionRequested():
+                try:
+                    self._capture_default(enumerator)
+                except OSError as error:
+                    self.error = str(error)
+                    self.levels_ready.emit([])
+                    for _ in range(12):
+                        if self.isInterruptionRequested():
+                            break
+                        time.sleep(.1)
+        except OSError as error:
+            self.error = str(error)
+        finally:
+            _release(enumerator)
+            ole.CoUninitialize()
+            self.levels_ready.emit([])
+
+    def _capture_default(self, enumerator):
+        device, client, capture, fmt = c_void_p(), c_void_p(), c_void_p(), POINTER(WAVEFORMATEX)()
+        try:
+            device = _render_device(enumerator)
+            identity = _device_id(device)
             _call(device, 3, byref(GUID('{1CB9AD4C-DBFA-4C32-B178-C2F568A703B2}')), 1, None, byref(client),
                   types=(POINTER(GUID), c_uint32, c_void_p, POINTER(c_void_p)))
             _call(client, 8, byref(fmt), types=(POINTER(POINTER(WAVEFORMATEX)),))
             w = fmt.contents
-            is_float = w.bits == 32 and (w.tag == 3 or (w.tag == 0xFFFE and w.sub.a == 3))
-            if not is_float or not 1 <= w.channels <= 8:
+            format_tag = w.sub.a if w.tag == 0xFFFE and w.extra >= 22 else w.tag
+            is_float = format_tag == 3 and w.bits == 32
+            if (not (is_float or format_tag == 1 and w.bits in (16, 24, 32)) or
+                    not 1 <= w.channels <= 8 or w.block != w.channels * (w.bits // 8)):
                 raise OSError('unsupported mix format')
             _call(client, 3, 0, 0x00020000, 2000000, 0, fmt, None,
                   types=(c_uint32, c_uint32, c_int64, c_int64, POINTER(WAVEFORMATEX), c_void_p))
             _call(client, 14, byref(GUID('{C8ADBD64-E71E-48A0-A4DE-185C395CD317}')), byref(capture),
                   types=(POINTER(GUID), POINTER(c_void_p)))
             _call(client, 10)
-            self._pump(capture, w.channels, w.rate)
-            _call(client, 11)
-        except OSError as error:
-            self.error = str(error)   # no device, exclusive mode, RDP: the bars keep their idle look
+            self.error = ''
+            try:
+                self._pump(capture, w.channels, w.rate, w.bits // 8, is_float,
+                           lambda: _default_id(enumerator) == identity)
+            finally:
+                _call(client, 11)
         finally:
             if fmt:
-                ole.CoTaskMemFree(fmt)
-            for pointer in (capture, client, device, enumerator):
+                ctypes.windll.ole32.CoTaskMemFree(fmt)
+            for pointer in (capture, client, device):
                 _release(pointer)
-            ole.CoUninitialize()
-            self.levels_ready.emit([])
 
-    def _pump(self, capture, channels, rate):
+    def _pump(self, capture, channels, rate, width, floating, same_output):
         mono, shown, last_emit, last_sound = [0.] * N, [0.] * self.bars, 0., time.monotonic()
+        check_output = last_sound + 1
         data, frames, flags = POINTER(ctypes.c_ubyte)(), c_uint32(), wintypes.DWORD()
         get = (POINTER(POINTER(ctypes.c_ubyte)), POINTER(c_uint32), POINTER(wintypes.DWORD), POINTER(c_uint64), POINTER(c_uint64))
-        while self._running:
+        while not self.isInterruptionRequested():
             packet = c_uint32()
             _call(capture, 5, byref(packet), types=(POINTER(c_uint32),))
-            while packet.value:
+            while packet.value and not self.isInterruptionRequested():
                 _call(capture, 3, byref(data), byref(frames), byref(flags), None, None, types=get)
                 count = frames.value
                 if count and not flags.value & 2:   # 2 = the buffer is silence
-                    raw = ctypes.string_at(data, count * channels * 4)
-                    values = struct.unpack('<%df' % (count * channels), raw)
-                    mono.extend(sum(values[i:i + channels]) / channels for i in range(0, len(values), channels))
+                    block = channels * width
+                    start = ctypes.addressof(data.contents) + max(0, count - N) * block
+                    raw = ctypes.string_at(start, min(count, N) * block)
+                    mono.extend(decode_packet(raw, channels, width, floating))
                     del mono[:-N]
                     last_sound = time.monotonic()
                 _call(capture, 4, count, types=(c_uint32,))
                 _call(capture, 5, byref(packet), types=(POINTER(c_uint32),))
             now = time.monotonic()
+            if now >= check_output:
+                if not same_output():
+                    return
+                check_output = now + 1
             if now - last_emit >= 1 / 30:
                 last_emit = now
                 target = levels(mono, self.bars, rate) if now - last_sound < .25 else [0.] * self.bars

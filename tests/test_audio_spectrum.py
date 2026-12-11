@@ -1,4 +1,5 @@
 import math
+import struct
 import unittest
 from unittest.mock import patch
 import test_hover
@@ -42,6 +43,12 @@ class SpectrumMathTests(unittest.TestCase):
         self.assertGreater(a.smooth([0.], [1.])[0], .5)
         self.assertGreater(a.smooth([1.], [0.])[0], .7)
 
+    def test_decodes_pcm_and_float_output(self):
+        self.assertEqual(a.decode_packet(struct.pack('<hhhh', 8192, 8192, -8192, -8192), 2, 2), [.25, -.25])
+        pcm24 = (2097152).to_bytes(3, 'little', signed=True)
+        self.assertEqual(a.decode_packet(pcm24 * 2, 2, 3), [.25])
+        self.assertEqual(a.decode_packet(struct.pack('<ff', .25, .25), 2, 4, True), [.25])
+
 
 class FakeSignal:
     def connect(self, _slot):
@@ -63,7 +70,7 @@ class FakeMonitor:
         self.running = True
         FakeMonitor.started += 1
 
-    def stop(self):
+    def stop(self, *, wait=True):
         self.running = False
         FakeMonitor.stopped += 1
 

@@ -54,7 +54,7 @@ class ShellMotion(QObject):
                                    round(start[1] + (end[1] - start[1]) * p))
         return self._clock(duration, OUT_CUBIC, step)
 
-    def transition(self, key, size, apply_view, reduced=False, force=False):
+    def transition(self, key, size, apply_view, reduced=False, force=False, *, live_page=False):
         if key == self.target and not force:
             return False
         old = self.target
@@ -100,7 +100,13 @@ class ShellMotion(QObject):
             self.group.finished.disconnect()
         except TypeError:
             pass
-        if reduced:
+        state = key[0]
+        previous = old[0] if old is not None else None
+        page = previous == state == 'Hover' and old[1] != key[1]
+        start = (window.island_w, window.island_h)
+        if previous is None and state == 'Hover' and start[1] <= window.IDLE_H:
+            previous = 'Hidden' if start[1] <= 4 else 'Idle'
+        if reduced or (live_page and page and start == size):
             window._island_y = None
             layer.release()
             apply()
@@ -109,9 +115,12 @@ class ShellMotion(QObject):
             window.card_motion(key[0], old[0] if old is not None else None, reduced=True)
             overlay_fit.rest(window)
             return True
-        state = key[0]
-        previous = old[0] if old is not None else None
-        page = previous == state == 'Hover' and old[1] != key[1]
+        if ((state == 'Hover' and previous in ('Idle', 'Hidden')) or
+                (previous == 'Hover' and state in ('Idle', 'Hidden'))):
+            self._hover_transition(state, previous, start, size, swap)
+            self.group.finished.connect(finish)
+            self.group.start()
+            return True
         # Leaving the edge line is an opening: it expands and reveals its content.
         restoring = previous == 'Hidden'
         hiding = state == 'Hidden'
@@ -124,7 +133,6 @@ class ShellMotion(QObject):
             duration = MOTION['page_out'] + MOTION['page_in']
         # Ignite springs every resize between visible shapes; the edge line, page
         # swaps and the first frame keep their quiet eased timing.
-        start = (window.island_w, window.island_h)
         # Idle can be the target of a close that is still showing the expanded panel.
         pill_size = old[2:4] if previous == 'Idle' else (window.IDLE_W, window.IDLE_H)
         from_pill = (previous in (None, 'Idle') and start == pill_size
@@ -215,3 +223,27 @@ class ShellMotion(QObject):
         self.group.finished.connect(finish)
         self.group.start()
         return True
+
+    def _hover_transition(self, state, previous, start, size, swap):
+        window = self.window
+        layer = window.content_layer
+        card = window.card_motion(state, previous, reduced=False)
+        overlay_fit.grow_for(window, start, size, springy=False)
+        start_y = getattr(window, '_island_y', None)
+        if start_y is None:
+            start_y = 0 if previous == 'Hidden' or window.island_style == 'Notch Nook' else 10
+        end_y = overlay_fit.island_top(window)
+        window._island_y = start_y
+        opening = state == 'Hover'
+        duration = 220 if opening else 180
+        self.group.addAnimation(self._eased_size(start, size, duration, start_y, end_y))
+        layer.capture()
+        midpoint = 45 if opening else 135
+        sequence = QSequentialAnimationGroup()
+        crossing = self._fade(layer.opacity(), .72, midpoint)
+        crossing.finished.connect(swap(lambda: layer.set_reveal(.72, 0, 1.)))
+        sequence.addAnimation(crossing)
+        sequence.addAnimation(self._fade(.72, 1., duration - midpoint))
+        self.group.addAnimation(sequence)
+        if card is not None:
+            self.group.addAnimation(card)

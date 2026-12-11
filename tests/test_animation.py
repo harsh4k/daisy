@@ -1,6 +1,4 @@
 import unittest
-import datetime
-from unittest.mock import patch
 from PyQt6.QtCore import Qt
 import test_hover
 
@@ -33,16 +31,14 @@ class AnimationTests(unittest.TestCase):
         before = w.grab().toImage()
         w.gradient_phase = .3
         self.assertEqual(before, w.grab().toImage())
-    def test_compact_clock_survives_playback_and_lyrics(self):
+    def test_compact_eyes_survive_playback_and_lyrics(self):
         w = self.window()
-        fixed = datetime.datetime(2026, 10, 20, 14, 7)
-        with patch.object(test_hover.main.datetime, 'datetime') as clock:
-            clock.now.return_value = fixed
-            for state in ('Playing', 'Paused', 'Idle'):
-                w.update_media(state, 'Netflix', 'Artist', '')
-                w.update_lyrics('A lyric line')
-                w.update_content()
-                self.assertEqual(w.status_text.text(), 'Tue 2:07 PM')
+        for state in ('Playing', 'Paused', 'Idle'):
+            w.update_media(state, 'Netflix', 'Artist', '')
+            w.update_lyrics('A lyric line')
+            w.update_content()
+            self.assertFalse(w.daisy_eyes.isHidden())
+            self.assertTrue(w.focus_timer_label.isHidden())
 
     def test_background_menu_choice_turns_effects_on_and_none_turns_them_off(self):
         # Choosing an effect used to leave the hidden master switch off, so nothing happened.

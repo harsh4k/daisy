@@ -12,7 +12,7 @@ import main
 class GameModeTests(unittest.TestCase):
     window = test_hover.HoverTests.window
     def test_game_hides_overlay_even_with_cursor_over_pill(self):
-        w = self.window({'idle_icon': 'Daisy'})
+        w = self.window({'motion_mode': 'full'})
         w.game_guard = SimpleNamespace(is_active=lambda: True)
         pointer = w.mapToGlobal(w.get_island_rect().center().toPoint())
         with patch.object(main.QCursor, 'pos', return_value=pointer):
@@ -20,14 +20,14 @@ class GameModeTests(unittest.TestCase):
         self.assertFalse(w.isVisible(), 'Valorant must suppress the overlay entirely')
         self.assertNotEqual(w.current_state, 'Hover')
         w.update_content()
-        self.assertFalse(w.status_icon.loop_timer.isActive())
+        self.assertFalse(w.daisy_eyes._anim_timer.isActive())
         w.show_notification('Test', 'Title', 'Message')
         w.trigger_charging_anim()
         QTest.qWait(280)
         self.assertFalse(w.isVisible())
-        self.assertFalse(w.status_icon.loop_timer.isActive())
+        self.assertFalse(w.daisy_eyes._anim_timer.isActive())
 
-    def test_alt_tab_restores_clock_and_normal_hover_for_all_shapes(self):
+    def test_alt_tab_restores_eyes_and_normal_hover_for_all_shapes(self):
         for style in ('Default', 'Liquid Glass', 'Notch Nook'):
             w = self.window({'island_style': style})
             active = [True]
@@ -40,7 +40,7 @@ class GameModeTests(unittest.TestCase):
             QTest.qWait(280)
             self.assertTrue(w.isVisible())
             self.assertEqual(w.current_state, 'Idle')
-            self.assertIn(':', w.status_text.text())
+            self.assertFalse(w.daisy_eyes.isHidden())
             pointer = w.mapToGlobal(w.get_island_rect().center().toPoint())
             with patch.object(main.QCursor, 'pos', return_value=pointer):
                 w.check_mouse_position()

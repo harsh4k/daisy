@@ -1,4 +1,3 @@
-import datetime
 import unittest
 from PyQt6.QtCore import QPoint, QPointF
 from PyQt6.QtGui import QColor
@@ -41,40 +40,26 @@ class StageTests(unittest.TestCase):
             self.assertTrue(settle.settle_shell(w))
             self.assertEqual(w.features[w.current_feature_index], 'dashboard')
 
-    def test_each_glance_opens_its_page(self):
+    def test_each_shortcut_opens_its_page_or_tab(self):
         w = self.open_now()
-        for key, feature in (('tools', 'tools'), ('calendar', 'calendar'), ('month', 'month'), ('weather', 'weather')):
+        targets = {'files': ('tools', w.tools_panel.shelf),
+                   'approvals': ('tools', w.approvals_panel),
+                   'system': ('tools', w.system_card), 'modes': ('tools', w.modes_panel),
+                   'month': ('month', None), 'weather': ('weather', None)}
+        self.assertEqual(set(w.dashboard.glances), set(targets))
+        for key, (feature, widget) in targets.items():
             w.select_feature('dashboard')
             self.assertTrue(settle.settle_shell(w))
             w.dashboard.glances[key].click()
             self.assertTrue(settle.settle_shell(w))
             self.assertEqual(w.features[w.current_feature_index], feature)
+            if widget is not None:
+                self.assertIs(w.tools_panel.tabs.currentWidget(), widget)
 
-    def test_glances_show_focus_next_task_date_and_weather(self):
-        w = self.open_now({'tasks': [{'name': 'Late review', 'time': '11:59 PM', 'category': 'Work', 'color': '#6aa9ff'}]})
-        w.update_weather({'temp': '31°', 'city': 'Mumbai', 'desc': 'Partly cloudy', 'hourly': []})
-        w.refresh_glances()
-        g = w.dashboard.glances
-        self.assertEqual(g['tools'].heading.full_text, 'Focus')
-        self.assertEqual(g['tools'].value.text(), w.tools_panel.time_text.text())
-        self.assertEqual(g['calendar'].heading.full_text, 'Late review')
-        self.assertEqual(g['calendar'].detail.full_text, 'Today · 11:59 PM')
-        now = datetime.datetime.now()
-        self.assertEqual(g['month'].heading.full_text, f"{now.strftime('%A')} {now.day}")
-        self.assertEqual(g['weather'].heading.full_text, 'Mumbai')
-        self.assertEqual(g['weather'].value.text(), '31°')
-
-    def test_next_task_is_the_first_still_ahead(self):
-        w = self.window({'tasks': [
-            {'name': 'Standup', 'time': '10:00 AM', 'category': 'Work', 'color': '#6aa9ff'},
-            {'name': 'Gym', 'time': '6:00 PM', 'category': 'Health', 'color': '#5ad19a'},
-            {'name': 'Review', 'time': '2:30 PM', 'category': 'Design', 'color': '#c1b7d4'},
-            {'name': 'Broken', 'time': 'soon', 'category': 'Task', 'color': '#c1b7d4'}]})
-        at = lambda h, m: datetime.datetime(2026, 10, 24, h, m)
-        self.assertEqual(w.next_task(at(9, 0))['name'], 'Standup')
-        self.assertEqual(w.next_task(at(11, 0))['name'], 'Review')
-        self.assertEqual(w.next_task(at(15, 0))['name'], 'Gym')
-        self.assertIsNone(w.next_task(at(19, 0)))
+    def test_now_uses_one_short_label_per_shortcut(self):
+        w = self.open_now()
+        self.assertEqual([button.text() for button in w.dashboard.glances.values()],
+                         ['File Shelf', 'Approvals', 'System', 'Modes', 'Calendar', 'Weather'])
 
     def test_every_page_is_flat_black_without_a_gradient_wash(self):
         w = self.open_now()
