@@ -50,8 +50,17 @@ class OliverDesktopTests(unittest.TestCase):
             QTest.qWait(10)
         self.fail('Oliver did not reach the expected state')
 
+    def test_oliver_is_off_by_default(self):
+        w = self.window({'oliver_helper': 'fixture', 'oliver_wake': True})
+        with patch.object(w.oliver_bridge, 'start') as start:
+            w.start_oliver()
+            w.start_oliver(listen=True)
+        start.assert_not_called()
+        self.assertNotIn('oliver', w.features)
+        self.assertTrue(w.oliver_button.isHidden())
+
     def start_fixture(self):
-        w = self.window({'motion_mode': 'reduced', 'oliver_helper': 'fixture'})
+        w = self.window({'motion_mode': 'reduced', 'oliver_enabled': True, 'oliver_helper': 'fixture'})
         bridge = w.oliver_bridge
         self.addCleanup(bridge.close)
         states = []
@@ -101,7 +110,7 @@ class OliverDesktopTests(unittest.TestCase):
         self.until(lambda: w.current_state == 'Notify')
 
     def test_worker_exit_shows_reconnect(self):
-        w = self.window({'motion_mode': 'reduced', 'oliver_helper': 'fixture'})
+        w = self.window({'motion_mode': 'reduced', 'oliver_enabled': True, 'oliver_helper': 'fixture'})
         w.oliver_button.click()
         with patch.object(w.oliver_bridge, '_command', return_value=(sys.executable, ['-c', 'pass'])):
             w.oliver_panel.listen.click()
@@ -110,7 +119,7 @@ class OliverDesktopTests(unittest.TestCase):
         self.assertTrue(w.oliver_panel.listen.isEnabled())
 
     def test_manual_panel_does_not_launch_helper_without_consent(self):
-        w = self.window({'motion_mode': 'reduced'})
+        w = self.window({'oliver_enabled': True, 'motion_mode': 'reduced'})
         w.change_state('Hover')
         w.oliver_button.click()
         w.start_oliver()

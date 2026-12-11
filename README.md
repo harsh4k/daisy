@@ -96,7 +96,8 @@ inside the island to move between pages. Every page has its own light.
 
 Right-click the island for settings, themes, shape and startup.
 
-The **Oliver** button opens the desktop voice pilot. Choose the
+Oliver is off by default. To turn it on, set `"oliver_enabled": true` in
+`config.json` and restart Daisy. The **Oliver** button then opens the desktop voice pilot. Choose the
 `Start-OliverVoice.ps1` helper from your Oliver installation. **Listen** records
 one command. Turn on **Wake phrase** to say “Oliver, wake up” while Daisy is
 running. Review the command or edit a Claude prompt before confirming.

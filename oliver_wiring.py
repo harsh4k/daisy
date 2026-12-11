@@ -35,7 +35,14 @@ class OliverWiringMixin:
         button.setToolTip('Open Oliver')
         button.clicked.connect(lambda: self.select_feature('oliver'))
         self.stage_bar.power_slot.insertWidget(1, button)
+        if not self.oliver_enabled():
+            self.features.remove('oliver')
+            button.hide()
         self.style_oliver()
+
+    def oliver_enabled(self):
+        """Oliver is off unless config.json sets oliver_enabled to true."""
+        return self.settings.get('oliver_enabled') is True
 
     def style_oliver(self):
         self.oliver_button.setIcon(qta.icon('ph.microphone', color=self.theme['muted']))
@@ -43,7 +50,7 @@ class OliverWiringMixin:
 
     def start_oliver(self, listen=False):
         helper, wake = self.settings['oliver_helper'], self.settings['oliver_wake']
-        if helper and (listen or wake):
+        if self.oliver_enabled() and helper and (listen or wake):
             self.oliver_bridge.start(helper, wake, listen)
 
     def choose_oliver_helper(self):
