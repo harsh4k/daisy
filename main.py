@@ -669,7 +669,8 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         # Every page's entry point, in feature order.
         glances = self.dashboard.glances
         self.nav_buttons = [self.stage_bar.crumb, glances['weather'], glances['calendar'],
-                            glances['month'], glances['tools'], self.oliver_button]
+                            glances['month'], glances['tools'],
+                            *([self.oliver_button] if self.oliver_enabled() else [])]
         self.dashboard.glance_requested.connect(self.select_feature)
         self.navigation.hide()
         self.dashboard.hide()
