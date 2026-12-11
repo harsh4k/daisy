@@ -53,6 +53,17 @@ class BannerTests(unittest.TestCase):
         self.assertEqual(w.notification_banner.title.full_text, 'On')
         self.assertTrue(w.notification_banner.message.isHidden())
 
+    def test_sender_and_title_align_with_icon_and_keep_dismiss_target(self):
+        w = self.window({'motion_mode': 'reduced'})
+        w.show_notification('Calendar', 'Focus block', 'Starts in 10 minutes')
+        test_hover.APP.processEvents()
+        banner = w.notification_banner
+        self.assertLessEqual(abs(banner.app.y() - banner.icon.y()), 4)
+        self.assertLess(banner.app.geometry().bottom(), banner.title.geometry().top())
+        self.assertLess(banner.title.geometry().right(), banner.dismiss.geometry().left())
+        self.assertEqual((banner.dismiss.width(), banner.dismiss.height()), (32, 32))
+        self.assertEqual(banner.when.text(), 'Now')
+
     def test_bundled_font_is_selected_and_fallback_still_works(self):
         from branding import configure_fonts
         from ui_tokens import resolved_family, NUMERIC, font, stable_digits

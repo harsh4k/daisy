@@ -29,12 +29,13 @@ from idle_behavior import IdleBehavior
 from shell_motion import ShellMotion
 import ignite_motion
 import motion_trace
-from content_layer import ContentLayer
+from content_layer import ContentLayer, centered_content_left
 import overlay_fit
 from motion_policy import effective_reduced_motion
 from visual_shell import apply_visual_preferences, style_legacy_panels, STATIC_CHARGING_PHASE
 from overlay_upgrade import OverlayUpgradeMixin
 from mode_wiring import ModeWiringMixin
+from oliver_wiring import OliverWiringMixin
 from idle_icon import IdleIcon, ICON_STYLES
 from aurora import AudioBars
 from stage_bar import StageBar, HEIGHT as BAR_HEIGHT
@@ -72,7 +73,7 @@ DEFAULT_TASKS = [
     {"name": "Dinner with Family", "category": "Personal", "color": "#FF5050", "time": "8:00 PM"}
 ]
 
-class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
+class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWidget):
     def __init__(self):
         super().__init__()
         
@@ -166,7 +167,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         self.current_state = "Idle"
         self.media_state = "Idle"
         self.media_title, self.media_artist = "", ""
-        self.features = ["dashboard", "weather", "calendar", "month", "tools"]
+        self.features = ["dashboard", "weather", "calendar", "month", "tools", "oliver"]
         self.current_feature_index = 0
         self.showing_lyrics = False
         self.media_lyric_text = ""
@@ -175,6 +176,9 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
                             
         self.event_title, self.event_text = "", ""
         self.revert_timer = QTimer(self); self.revert_timer.setSingleShot(True); self.revert_timer.timeout.connect(lambda: self.change_state("Idle"))
+        self._pending_notification_timer = QTimer(self)
+        self._pending_notification_timer.setSingleShot(True)
+        self._pending_notification_timer.timeout.connect(self.flush_pending_notification)
         
         self.load_settings()
         self.initialize_upgrade()
@@ -648,6 +652,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         self.stage_bar.set_theme(self.theme)
         self.stage_bar.home_requested.connect(lambda: self.select_feature('dashboard'))
         self.navigation = self.stage_bar
+        self.create_oliver()
         self.power_buttons = []
         button = QToolButton(objectName='PowerButton')
         button.setIcon(qta.icon('ph.power', color=self.theme['muted'], color_active=self.theme['text']))
@@ -661,10 +666,11 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         button.setMenu(power_menu)
         self.stage_bar.add_power(button)
         self.power_buttons.append(button)
-        # Every page's entry point, in feature order: the crumb, then each glance.
+        # Every page's entry point, in feature order.
         glances = self.dashboard.glances
         self.nav_buttons = [self.stage_bar.crumb, glances['weather'], glances['calendar'],
-                            glances['month'], glances['tools']]
+                            glances['month'], glances['tools'],
+                            *([self.oliver_button] if self.oliver_enabled() else [])]
         self.dashboard.glance_requested.connect(self.select_feature)
         self.navigation.hide()
         self.dashboard.hide()
@@ -711,7 +717,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         pages.setContentsMargins(0, 0, 0, 0)
         pages.setSpacing(0)
         for panel in (self.dashboard, self.weather_panel, self.calendar_panel,
-                      self.month_panel, self.tools_panel):
+                      self.month_panel, self.tools_panel, self.oliver_panel):
             pages.addWidget(panel, 0, Qt.AlignmentFlag.AlignHCenter)
         pages.addStretch()
         self.feature_scroll.setWidget(self.feature_pages)
@@ -769,8 +775,9 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
     def update_island_geometry(self, rect, radius):
         if not hasattr(self, 'island_root'): return
         width, height = self._content_size
-        self.content_container.setGeometry(int((rect.width() - width) / 2), 0, width, height)
-        self.island_root.setGeometry(int(rect.x()), int(rect.y()), int(rect.width()), int(rect.height()))
+        left = int(rect.x())
+        self.content_container.setGeometry(centered_content_left(rect, width) - left, 0, width, height)
+        self.island_root.setGeometry(left, int(rect.y()), int(rect.width()), int(rect.height()))
         if self.island_root.isHidden():
             return  # A moving snapshot is clipped while painting; the mask waits for rest.
         path = QPainterPath()
@@ -902,7 +909,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         self.battery_spacer.setFixedWidth(self.battery_indicator.sizeHint().width())
 
     def trigger_charging_anim(self):
-        if self.game_suspended or self.browser_mode:
+        if self.game_suspended or self.browser_mode or self.oliver_protects_panel():
             return
         self.is_charging = True
         if self.current_state == 'Hidden':
@@ -955,7 +962,8 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
     def island_in_use(self):
         """The island is open and the pointer is on it, or it is still opening or closing."""
         return self.current_state == 'Hover' and (
-            getattr(self, '_pointer_over', False) or self.anim_group.state() == self.anim_group.State.Running)
+            getattr(self, '_pointer_over', False) or self.oliver_protects_panel()
+            or self.anim_group.state() == self.anim_group.State.Running)
 
     def show_notification(self, app, title, text, force=False):
         if self.game_suspended or self.browser_mode:
@@ -969,6 +977,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         self.notification_title, self.notification_message = title, text
         self.notification_kind = 'card'
         if not force:
+            self._pending_notification = None
             self.daisy_eyes.react('curious', 1.4)   # a quick look at what arrived
         if self.current_state == "Notify": self.update_feature_view(); self.execute_liquid_transition()
         else: self.change_state("Notify")
@@ -1418,6 +1427,8 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
             self.update_content()
 
     def select_feature(self, feature):
+        if feature != 'oliver' and self.features[self.current_feature_index] == 'oliver':
+            self.leave_oliver()
         self.current_feature_index = self.features.index(feature)
         if feature == 'tools':
             self.tools_panel.completion_pending = False
@@ -1430,7 +1441,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
             return
         panel = {'dashboard': self.dashboard, 'weather': self.weather_panel,
                  'calendar': self.calendar_panel, 'month': self.month_panel,
-                 'tools': self.tools_panel}[self.features[self.current_feature_index]]
+                 'tools': self.tools_panel, 'oliver': self.oliver_panel}[self.features[self.current_feature_index]]
         self.feature_pages.setMinimumHeight(panel.height())
         self.feature_pages.resize(self.feature_scroll.viewport().width(),
             max(panel.height(), self.feature_scroll.viewport().height()))
@@ -1456,6 +1467,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         self.calendar_panel.setVisible(hover and feature == 'calendar')
         self.month_panel.setVisible(hover and feature == 'month')
         self.tools_panel.setVisible(hover and feature == 'tools')
+        self.oliver_panel.setVisible(hover and feature == 'oliver')
         self._fit_feature_content()
         self.stage_bar.set_page(feature == 'dashboard')
         stage_wash.set_page(self, feature if hover else None)
@@ -1516,11 +1528,18 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
             return
         if self.current_state == "Hover" and not self.is_editing_tasks:
             delta = event.angleDelta().y()
+            if self.features[self.current_feature_index] == 'oliver':
+                self.leave_oliver()
             self.current_feature_index = (self.current_feature_index + (1 if delta < 0 else -1)) % len(self.features)
             self.execute_liquid_transition()
         super().wheelEvent(event)
 
     def keyPressEvent(self, event):
+        if (event.key() == Qt.Key.Key_Escape and self.oliver_protects_panel()
+                and self.oliver_bridge.state in ('requesting', 'listening', 'draft')):
+            self.oliver_bridge.cancel()
+            event.accept()
+            return
         if self.browser_mode and event.key() == Qt.Key.Key_Escape:
             self.close_browser_panel()
             event.accept()
@@ -1569,7 +1588,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         if self.browser_open:
             target = self.get_island_rect().toAlignedRect()
             target.setTop(0)  # Bridge the small gap between the edge and pill.
-            if not target.contains(local_cursor):
+            if not target.contains(local_cursor) and not self.oliver_protects_panel():
                 self.close_browser_panel()
         else:
             self.close_browser_panel()
@@ -1605,15 +1624,13 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         if self.current_state == 'Hover':
             viewport_width, viewport_height = max(1, w - outer * 2), max(1, h - BAR_HEIGHT - outer)
             self.feature_scroll.setFixedSize(viewport_width, viewport_height)
-            selected = {'dashboard': self.dashboard, 'weather': self.weather_panel,
-                        'calendar': self.calendar_panel, 'month': self.month_panel,
-                        'tools': self.tools_panel}[feature]
             page_width = viewport_width
             self.dashboard.set_available_width(page_width)
             self.weather_panel.setFixedSize(page_width, viewport_height)
             self.month_panel.setFixedSize(page_width, viewport_height)
             self.tools_panel.setFixedSize(page_width, viewport_height)
             self.calendar_panel.setFixedWidth(page_width)
+            self.oliver_panel.setFixedSize(page_width, max(208, viewport_height))
         def apply_view():
             self._content_size = (w, h)
             self.update_feature_view()
@@ -1630,16 +1647,20 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
 
     def change_state(self, new):
         if self.current_state == new: return
-        if new == 'Idle' and (self.is_editing_tasks or
+        if new == 'Idle' and (self.is_editing_tasks or self.oliver_protects_panel() or
                               (self.current_state not in ('Hidden', 'Notify') and self.has_keyboard_focus())):
             return
+        if new != 'Hover' and self.current_state == 'Hover' and self.features[self.current_feature_index] == 'oliver':
+            self.leave_oliver()
         previous, self.current_state = self.current_state, new
         motion_trace.record(self, 'state')
         if new != 'Hidden':
             self.idle_behavior.note_interaction()
         self.execute_liquid_transition()
-        if previous == 'Hover' and new == 'Idle' and self._pending_notification:
-            QTimer.singleShot(MOTION['close'] + 300, self.flush_pending_notification)
+        if new != 'Idle':
+            self._pending_notification_timer.stop()
+        elif previous == 'Hover' and self._pending_notification:
+            self._pending_notification_timer.start(MOTION['close'] + 300)
 
     def set_autohide_delay(self, seconds):
         self.idle_behavior.set_timeout(seconds)
@@ -1750,6 +1771,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
         if self.game_guard.is_active():
             if not self.game_suspended:
                 self.game_suspended = True
+                self.leave_oliver()
                 self.browser_open = False
                 self.revert_timer.stop()
                 self.shell_motion.cancel()
@@ -1774,7 +1796,7 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
             return
         if was_browser:
             self.browser_open = False
-            if not self.is_dialog_open and not self.is_editing_tasks:
+            if not self.is_dialog_open and not self.is_editing_tasks and not self.oliver_protects_panel():
                 self.current_state = 'Idle'
                 self.execute_liquid_transition()
         cursor_pos = QCursor.pos()
@@ -1810,7 +1832,8 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
                 ctypes.windll.user32.SetWindowLongW(hwnd, -20, ex & ~WS_EX_TRANSPARENT)
         elif not (ex & WS_EX_TRANSPARENT):
             ctypes.windll.user32.SetWindowLongW(hwnd, -20, ex | WS_EX_TRANSPARENT)
-        if self.current_state == "Notify" or self.is_dialog_open or self.is_editing_tasks or self.is_charging:
+        if (self.current_state == "Notify" or self.is_dialog_open or self.is_editing_tasks
+                or self.is_charging or self.oliver_protects_panel()):
             self.idle_behavior.note_interaction()
             if self.current_state == 'Notify':
                 # Like macOS, a notification stays while the pointer rests on it.
@@ -1918,8 +1941,10 @@ class DynamicIsland(ModeWiringMixin, OverlayUpgradeMixin, QWidget):
             self.flush_pending_notification()
 
     def closeEvent(self, event):
+        self.oliver_bridge.close()
         self.shutdown_modes()
         self.status_icon.set_active(False)
+        self._pending_notification_timer.stop()
         for timer in (self.power_timer, self.master_timer, self.anim_timer, self.hit_timer, self.revert_timer):
             timer.stop()
         if getattr(self, 'spectrum_monitor', None) is not None:

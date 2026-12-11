@@ -60,11 +60,15 @@ class NotificationBanner(QWidget):
         column = QVBoxLayout()
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(1)
-        header = QHBoxLayout()
-        header.setSpacing(6)
+        heading = QHBoxLayout()
+        heading.setSpacing(SPACING['control'])
+        labels = QVBoxLayout()
+        labels.setSpacing(SPACING['text'])
+        metadata = QHBoxLayout()
+        metadata.setSpacing(SPACING['control'])
         self.app = ElidedLabel()
         self.app.setObjectName('NotificationApp')
-        self.when = QLabel('now')
+        self.when = QLabel('Now')
         self.when.setObjectName('NotificationTime')
         self.dismiss = QToolButton()
         self.dismiss.setObjectName('NotificationDismiss')
@@ -74,13 +78,15 @@ class NotificationBanner(QWidget):
         self.dismiss.setFixedSize(32, 32)
         self.dismiss.setIconSize(QSize(12, 12))
         self.dismiss.clicked.connect(self.dismissed)
-        header.addWidget(self.app, 1)
-        header.addWidget(self.when, 0, Qt.AlignmentFlag.AlignVCenter)
-        header.addWidget(self.dismiss, 0, Qt.AlignmentFlag.AlignVCenter)
-        column.addLayout(header)
+        metadata.addWidget(self.app, 1)
+        metadata.addWidget(self.when, 0, Qt.AlignmentFlag.AlignVCenter)
+        labels.addLayout(metadata)
         self.title = ElidedLabel()
         self.title.setObjectName('NotificationTitle')
-        column.addWidget(self.title)
+        labels.addWidget(self.title)
+        heading.addLayout(labels, 1)
+        heading.addWidget(self.dismiss, 0, Qt.AlignmentFlag.AlignTop)
+        column.addLayout(heading)
         body = QHBoxLayout()
         body.setSpacing(SPACING['control'])
         self.message = ElidedLabel()
@@ -200,11 +206,12 @@ class NotificationBanner(QWidget):
         # light-mode label, secondary and tertiary greys.
         self._theme = theme
         self._refresh_icon()
-        self.dismiss.setIcon(qta.icon('ph.x-bold', color=theme['porcelain_tertiary']))
+        self.dismiss.setIcon(qta.icon('ph.x-bold', color=theme['porcelain_secondary']))
         self.setStyleSheet(f'''
             QWidget {{ background: transparent; color: {theme['porcelain_label']}; }}
             QLabel {{ {font_css('body')} border: none; }}
-            QLabel#NotificationApp, QLabel#NotificationTime {{ {font_css('caption')} color: {theme['porcelain_tertiary']}; }}
+            QLabel#NotificationApp {{ {font_css('secondary')} color: {theme['porcelain_label']}; }}
+            QLabel#NotificationTime {{ {font_css('caption')} color: {theme['porcelain_secondary']}; }}
             QLabel#NotificationTitle {{ {font_css('title')} color: {theme['porcelain_label']}; }}
             QLabel#NotificationMessage {{ {font_css('body')} color: {theme['porcelain_secondary']}; }}
             QToolButton#NotificationDismiss {{ border: none; border-radius: 16px; background: transparent; }}

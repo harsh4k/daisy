@@ -102,6 +102,14 @@ inside the island to move between pages. Every page has its own light.
 
 Right-click the island for settings, themes, shape and startup.
 
+Oliver is off by default. To turn it on, set `"oliver_enabled": true` in
+`config.json` and restart Daisy. The **Oliver** button then opens the desktop voice pilot. Choose the
+`Start-OliverVoice.ps1` helper from your Oliver installation. **Listen** records
+one command. Turn on **Wake phrase** to say “Oliver, wake up” while Daisy is
+running. Review the command or edit a Claude prompt before confirming.
+Notepad and Claude prompts use your paired Oliver host. Opening the Claude
+site works with the voice helper alone.
+
 <p align="center">
   <img src="docs/images/notification-notch.png" alt="A notification in Notch style" width="480">
 </p>

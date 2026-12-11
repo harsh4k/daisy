@@ -1,5 +1,6 @@
 """The edge line, the pill and the open island must read as one continuous motion."""
 import unittest
+from unittest.mock import Mock, patch
 from PyQt6.QtCore import QPoint
 from PyQt6.QtTest import QTest
 import test_hover
@@ -99,6 +100,37 @@ class HoverOpenMotionTests(unittest.TestCase):
         painted = [image.pixelColor(x, y).alpha() for x in range(0, image.width(), 9) for y in range(0, image.height(), 9)]
         self.assertGreater(max(painted), 200, 'the content itself is still in the picture')
 
+    def test_rehover_during_close_does_not_squeeze_the_expanded_panel(self):
+        w = self.window()
+        self.go(w, 'Hover')
+        w.anim_group.setCurrentTime(w.anim_group.duration())
+        self.go(w, 'Idle')
+        w.anim_group.setCurrentTime(100)
+        before = (w.island_w, w.island_h)
+        self.assertGreater(before[0], w.IDLE_W)
+        with patch.object(test_hover.main.QCursor, 'pos',
+                          return_value=w.mapToGlobal(w.get_island_rect().center().toPoint())):
+            w.check_mouse_position()
+        self.assertEqual(w.current_state, 'Hover')
+        w.anim_group.setCurrentTime(45)
+        self.assertGreaterEqual(w.island_w, before[0])
+        self.assertGreaterEqual(w.island_h, before[1])
+
+    def test_live_and_snapshot_content_share_a_fixed_horizontal_anchor(self):
+        w = self.window()
+        self.go(w, 'Hover')
+        w.anim_group.setCurrentTime(w.anim_group.duration())
+        layer = w.content_layer
+        layer.capture()
+        painter = Mock()
+        anchor = (w.width() - layer.width) // 2
+        for width in (621, 622, 623, 624, 625, 626, 627):
+            with self.subTest(width=width):
+                w.set_island_size(width, w.island_h)
+                layer.paint(painter, w.get_island_rect())
+                self.assertEqual(painter.drawPixmap.call_args.args[0], anchor)
+                self.assertEqual(w.island_root.x() + w.content_container.x(), anchor)
+
 
     def test_closing_never_collapses_below_the_pill(self):
         for style in ('Default', 'Notch Nook'):
@@ -126,6 +158,26 @@ class HoverOpenMotionTests(unittest.TestCase):
         w._pointer_over = False
         self.go(w, 'Idle')
         QTest.qWait(900)
+        self.assertEqual(w.current_state, 'Notify')
+        self.assertEqual(w.event_title, 'Discord')
+
+    def test_pending_notification_waits_again_when_pointer_reopens_panel(self):
+        w = self.window()
+        self.go(w, 'Hover')
+        w._pointer_over = True
+        w.show_notification('Discord', 'Alex', 'hello')
+        w._pointer_over = False
+        self.go(w, 'Idle')
+        QTest.qWait(150)
+        with patch.object(test_hover.main.QCursor, 'pos',
+                          return_value=w.mapToGlobal(w.get_island_rect().center().toPoint())):
+            w.check_mouse_position()
+        QTest.qWait(600)
+        self.assertEqual(w.current_state, 'Hover')
+        self.assertEqual(w._pending_notification, ('Discord', 'Alex', 'hello'))
+        w._pointer_over = False
+        self.go(w, 'Idle')
+        QTest.qWait(600)
         self.assertEqual(w.current_state, 'Notify')
         self.assertEqual(w.event_title, 'Discord')
 

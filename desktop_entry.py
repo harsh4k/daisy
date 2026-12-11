@@ -45,6 +45,8 @@ def run(island_type):
         island.runtime_tray = RuntimeTray(island, island.open_settings,
             island.request_restart, island.open_logs, island.close)
         island.show()
+        if hasattr(island, 'start_oliver'):
+            island.start_oliver()
         logging.getLogger(__name__).info('startup_ready')
         code = app.exec()
     except Exception:
