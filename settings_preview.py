@@ -1,4 +1,4 @@
-"""Side-effect-free live renderer using the shell's shape and IdleIcon patterns."""
+"""Side-effect-free live renderer using the shell's shape and centered eyes."""
 import math
 import time
 
@@ -6,7 +6,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QRadialGradient
 from PyQt6.QtWidgets import QWidget
 
-from idle_icon import IdleIcon
+from daisy_eyes import DaisyEyes
 from theme_tokens import get_theme
 from motion_policy import effective_reduced_motion
 from ui_tokens import font
@@ -19,7 +19,7 @@ class SettingsPreview(QWidget):
         self.setAccessibleName('Live Daisy appearance preview')
         self.settings = {}
         self.view = 'Compact'
-        self.icon = IdleIcon(self)
+        self.eyes = DaisyEyes(self)
         self._timer = QTimer(self)
         self._timer.setInterval(33)
         self._timer.timeout.connect(self.update)
@@ -29,16 +29,14 @@ class SettingsPreview(QWidget):
         self.settings = dict(settings)
         self.theme = get_theme(self.settings.get('theme'), self.settings.get('surface_treatment', 'neutral'))
         self.reduced_motion = effective_reduced_motion(self.settings.get('motion_mode', 'auto'))
-        self.icon.set_reduced_motion(self.reduced_motion)
-        self.icon.set_color(self.theme['text'])
-        self.icon.set_style(self.settings.get('idle_icon', 'Clock'),
-                            self.settings.get('custom_idle_icon', ''))
+        self.eyes.set_reduced_motion(self.reduced_motion)
+        self.eyes.set_ambient_tint(QColor(self.theme['accent']))
         self._sync_timer()
         self.update()
 
     def set_view(self, view):
         self.view = view
-        self.icon.setVisible(view == 'Compact')
+        self.eyes.setVisible(view == 'Compact')
         self._sync_timer()
         self.update()
 
@@ -51,13 +49,13 @@ class SettingsPreview(QWidget):
             self._timer.stop()
 
     def showEvent(self, event):
-        self.icon.set_active(True)
+        self.eyes.set_active(True)
         self._sync_timer()
         super().showEvent(event)
 
     def hideEvent(self, event):
         self._timer.stop()
-        self.icon.set_active(False)
+        self.eyes.set_active(False)
         super().hideEvent(event)
 
     def _shape(self, rect):
@@ -89,8 +87,9 @@ class SettingsPreview(QWidget):
         height = 4 if self.view == 'Edge line' else (112 if self.view == 'Expanded' else 40)
         height = min(height, max(40, self.height() - 24))
         rect = QRectF((self.width() - width) / 2, 12, width, height)
-        self.icon.setVisible(self.view == 'Compact')
-        self.icon.move(int(rect.center().x() - 67), int(rect.center().y() - 11))
+        self.eyes.setVisible(self.view == 'Compact')
+        self.eyes.move(round(rect.center().x() - self.eyes.width() / 2),
+                       round(rect.center().y() - self.eyes.height() / 2))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(self.theme['edge_line'] if self.view == 'Edge line' else self.theme['background']))
         shape = self._shape(rect)
@@ -127,9 +126,4 @@ class SettingsPreview(QWidget):
             p.setPen(QColor(self.theme['muted']))
             p.setFont(font('secondary'))
             p.drawText(rect.adjusted(24, 36, -24, -12), 'Media · Focus · Shelf')
-        else:
-            p.setPen(QColor(self.theme['text']))
-            p.setFont(font('title'))
-            p.drawText(rect.adjusted(43, 0, -12, 0), Qt.AlignmentFlag.AlignCenter, 'Wed, 12:27 AM')
         p.restore()
-

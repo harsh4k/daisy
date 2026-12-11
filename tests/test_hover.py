@@ -69,6 +69,21 @@ class InitialMediaMonitor(InertMonitor):
 
 
 class HoverTests(unittest.TestCase):
+    def test_pointer_over_the_old_panel_edge_does_not_restart_a_close(self):
+        w = self.window({'motion_mode': 'full'})
+        w.change_state('Hover')
+        self.assertTrue(settle.settle_shell(w))
+        w.activateWindow()
+        if APP.focusWidget():
+            APP.focusWidget().clearFocus()
+        shown = w.get_island_rect().toRect()
+        outside_pill = w.mapToGlobal(QPoint(shown.right() - 24, shown.top() + 18))
+        w.change_state('Idle')
+        with patch.object(main.QCursor, 'pos', return_value=outside_pill):
+            w.check_mouse_position()
+        self.assertEqual(w.current_state, 'Idle')
+        self.assertTrue(settle.settle_shell(w))
+
     def window(self, config=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

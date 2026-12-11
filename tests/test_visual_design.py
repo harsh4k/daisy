@@ -1,9 +1,6 @@
 """Regression tests for the approved visual hierarchy and motion design."""
 import os
-import pathlib
-import tempfile
 import unittest
-from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
@@ -103,7 +100,7 @@ class DesignTests(test_hover.HoverTests):
     def test_rendered_numbers_do_not_shift_width(self):
         from ui_tokens import stable_digits
         w = self.window()
-        labels = [w.status_text, w.cpu_label, w.ram_label,
+        labels = [w.focus_timer_label, w.cpu_label, w.ram_label,
                   w.dashboard.elapsed, w.dashboard.duration]
         labels += list(w.system_card.metric_values.values())
         labels += [w.net_down_L, w.net_up_L, w.tools_panel.time_text]
@@ -131,26 +128,6 @@ class DesignTests(test_hover.HoverTests):
             self.assertGreaterEqual(button.height(), 32)
             self.assertTrue(button.toolTip())
             self.assertTrue(button.accessibleName())
-
-    def test_invalid_custom_gif_is_not_read_again(self):
-        w = self.window()
-        folder = tempfile.mkdtemp()
-        path = os.path.join(folder, 'broken.gif')
-        with open(path, 'wb') as stream:
-            stream.write(b'not a gif')
-        calls = []
-        original = pathlib.Path.read_bytes
-
-        def counted(self):
-            calls.append(str(self))
-            return original(self)
-
-        with patch.object(pathlib.Path, 'read_bytes', counted):
-            self.assertFalse(w.status_icon.set_style('Custom GIF', path))
-            first = len(calls)
-            self.assertGreater(first, 0)
-            self.assertFalse(w.status_icon.set_style('Custom GIF', path))
-            self.assertEqual(len(calls), first, 'a rejected GIF must not be read every second')
 
     def test_legacy_panels_use_tokens_instead_of_literal_colours(self):
         w = self.window()

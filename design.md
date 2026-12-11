@@ -48,12 +48,20 @@ regression cases, not acceptable tradeoffs for the new appearance.
 
 ## Composition, icons and writing
 
+Oliver uses the existing compact notch during a conversation. Its 22 px
+trailing slot shows a waveform for listening, thinking and speaking. The
+leading icon and centred face or focus timer stay in place. An open Stage
+stays on its current page and shows activity on the Oliver control. A screen
+reader can read the activity state. Reduced motion uses static waveforms.
+
 The open island follows **Stage**, chosen from the island studies: there is no
 dock. A 44 px top bar holds a crumb on the left ("Now" at home, "‹ Now" on any
 other page) and the battery, time and Power menu on the right. The Now page puts
 music first (96 px artwork with concentric 18 px corners, eyebrow, title,
-artist, scrubber, transport) and four glances beside it: Focus, the next task,
-today's date and the weather. Each glance opens its page; the crumb returns.
+artist, scrubber and transport). Beside it, a two-column grid opens Oliver,
+File Shelf, Inbox, Approvals, System, Modes, Calendar and Weather. Each tile
+has one icon and one label. The same sections stack on narrow screens and the
+crumb stays visible above the scrollable content.
 Every page brings its own light behind its content (`stage_wash.py`): the album
 colour or accent on Now, sky and sun on Weather, a faint accent on Tasks, night
 blue on Calendar and amber on Tools, crossfading over 320 ms when the page
@@ -68,7 +76,7 @@ unchanged. Focus rings appear for keyboard focus only, as on macOS.
 Use sentence case and short natural labels. Explain unfamiliar or consequential
 actions; remove labels that merely repeat surrounding content. Familiar playback,
 close and settings controls can be icon-only with accessible names and tooltips.
-Navigation is the crumb and the glances; scrolling inside the island still
+Navigation uses the crumb and shortcut grid. Scrolling inside the island still
 moves through pages, and every entry point keeps a tooltip and accessible name.
 Tools tabs mark the current tab with an accent underline instead of a fill.
 One Power menu exposes Sleep, Restart PC
@@ -86,13 +94,12 @@ Each page uses the full content width. Weather distributes forecasts across it;
 Calendar uses a readable seven-column numbered day grid; Tasks uses aligned rows
 and a two-column editor; Tools puts its timer and actions side by side. Default
 controls fit the content height; only genuinely long lists need scrolling.
-The pill follows the Dynamic Island compact layout: a 22 px leading slot, the
-centred clock, and a mirrored 22 px trailing slot. The leading slot holds the
-Aurora orb (a small glass sphere whose three lights drift on a 12 s loop, drawn
-from cached frames at 20 fps only while visible); the trailing slot shows audio
-bars while music plays. Both glow in the album colour while music plays and in
-the theme accent otherwise. The notch has 8 px concave ears at the screen edge
-and lower corners that grow with height (12 px for the pill, up to 28).
+The idle pill shows two centred eyes. Its two 22 px side slots can show
+album artwork and playback activity. An active focus timer shows its remaining time. The trailing bars move with the live Windows output while
+music plays and hold still while paused. The notch has 8 px concave ears at
+the screen edge and lower corners that grow with height (12 px for the pill,
+up to 28). Hover opens and closes about one centre with eased geometry and
+keeps readable content visible through the transition.
 
 A notification swells the pill into a sender chip (icon and name in the same
 slots) and drops a porcelain card 8 px below it: 400 px wide, 38 px app icon,
@@ -173,7 +180,7 @@ stretches sideways before it drops. Overshoot never leaves the window.
 | Resize between open shapes | Same spring without squash or rim; content blurs in from 60ms when the state changes |
 | Close | 80ms content fade, then spring k520 c42/44, no dip below the pill, settled by 360ms |
 | Edge line | 220ms OutCubic geometry; indicator remains opaque black |
-| Change feature | 60ms fade out, switch, 100ms fade in |
+| Change feature | 60ms fade out, switch, 100ms fade in. Switching to Oliver in an already expanded island shows its live controls immediately. |
 | Hover | 100ms subtle feedback, no layout movement |
 
 Motion is drawn, not re-laid out: while the shell or card moves, one snapshot of
@@ -186,13 +193,12 @@ The overlay window hugs the island at rest (`overlay_fit.py`), grows once before
 a transition and shrinks after it, because Windows re-uploads the whole
 translucent window for every repaint.
 
-Background decoration is off by default; choosing an effect from the menu or Settings turns it on, and None turns it off. Liquid Glass is a see-through shell with a top sheen and a bright rim. Selected
-idle icons and custom GIFs remain independent choices. Springs may overshoot
+Background decoration is off by default; choosing an effect from the menu or Settings turns it on, and None turns it off. Liquid Glass is a see-through shell with a top sheen and a bright rim. Springs may overshoot
 once per transition; there are no repeated pulses, loops or restarts on pointer
 movement, and an interrupted transition clears its blur, rise and rim light.
 
 Reduced motion applies state changes immediately, with no spring, rim light or
-blur, and stops background, shine, charging, idle-icon and GIF animation in the
+blur, and stops background, shine, charging and eye animation in the
 app and live preview. Render a static
 representation while retaining saved selections. Auto follows the Windows
 animation preference; an unavailable system reading falls back to full motion.
@@ -202,14 +208,11 @@ animation preference; an unavailable system reading falls back to full motion.
 - surface_treatment: neutral or tinted; default neutral.
 - motion_mode: auto, full or reduced; default auto.
 - decorative_effects_enabled: boolean; default false.
-- idle_icon: default Aurora. design_version 2 moves a pre-redesign Clock or
-  Custom GIF choice to Aurora once; deliberate animated choices stay, and the
-  custom GIF path is kept so it can be chosen again.
 - compatibility_mode: lets the overlay use the whole screen when needed; it no
   longer pins a full-screen window, which the overlay sizing replaces.
 
 Use detached Settings drafts and explicit Apply/OK/Cancel. Preserve existing
-theme, background-animation choice, idle icon, Mumbai location, user tasks, local
+theme, background-animation choice, Mumbai location, user tasks, local
 file references, media preference and Windows startup choice. Visual refresh must
 not persist, create monitors or alter app rules. Existing media APIs remain
 compatible even though their source picker is removed from the visible dashboard.

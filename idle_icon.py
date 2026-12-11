@@ -11,7 +11,7 @@ import qtawesome as qta
 from branding import resource_path
 import aurora
 
-ICON_STYLES = ('Aurora', 'Clock', 'Orbit', 'Pulse', 'Wave', 'Daisy', 'Custom GIF')
+ICON_STYLES = ('Signal', 'Clock', 'Aurora', 'Orbit', 'Pulse', 'Wave', 'Daisy', 'Custom GIF')
 
 
 class IdleIcon(QLabel):
@@ -151,7 +151,7 @@ class IdleIcon(QLabel):
 
     def _sync_running(self):
         running = self._active and self.isVisible() and not self._reduced_motion
-        animated = self.style_name not in ('Clock', 'Custom GIF')
+        animated = self.style_name not in ('Signal', 'Clock', 'Custom GIF')
         self._timer.setInterval(aurora.ORB_FPS_MS if self.style_name == 'Aurora' else 33)
         if running and animated:
             if not self._timer.isActive():
@@ -201,6 +201,9 @@ class IdleIcon(QLabel):
             return
         if self.style_name == 'Clock':
             self.setPixmap(qta.icon('ph.clock', color=self._color).pixmap(20, 20))
+            return
+        if self.style_name == 'Signal':
+            self.setPixmap(qta.icon('ph.sparkle', color=self._color).pixmap(16, 16))
             return
         if self.style_name == 'Aurora':
             # Reduced motion keeps one still, lit frame.

@@ -44,8 +44,8 @@ def style_legacy_panels(window):
             if button.objectName() != 'PrimaryAction':
                 button.setStyleSheet('')
             _retint_icon(button, theme)
-    for label in (window.status_text, window.cpu_label, window.ram_label):
-        label.setFont(font('compact' if label is window.status_text else 'time'))
+    for label in (window.focus_timer_label, window.cpu_label, window.ram_label):
+        label.setFont(font('compact' if label is window.focus_timer_label else 'time'))
     for values in (window.cpu_bar_L, window.ram_bar_L, window.disk_bar_L):
         values[1].setFont(font('time'))
     for label in (window.net_down_L, window.net_up_L):
@@ -68,12 +68,9 @@ def apply_visual_preferences(window):
     window.stage_bar.set_theme(window.theme)
     window.style_oliver()
     window.tools_panel.set_theme(window.theme)
-    if hasattr(window, 'notification_inbox'):
-        window.notification_inbox.set_theme(window.theme)
     window.notification_banner.set_theme(window.theme)
     if window.power_buttons and window.power_buttons[0].menu() is not None:
         refresh_power_menu(window.power_buttons[0].menu(), window.theme)
-    window.status_icon.set_reduced_motion(window.reduced_motion)
     window.daisy_eyes.set_reduced_motion(window.reduced_motion)
     style_legacy_panels(window)
     if window.decorative_motion:

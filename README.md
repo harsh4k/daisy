@@ -46,32 +46,27 @@ To install with an option, save the script first:
 
 **Uninstall:** `& "$env:LOCALAPPDATA\Programs\Daisy\uninstall.ps1"`
 (add `-RemoveSettings` to delete your settings too).
-For a custom `-InstallDir`, run `uninstall.ps1` from that installation folder.
-The uninstaller uses its own folder by default. Keep `LICENSE` and `NOTICE.md`
-beside the application; both are copied from the verified release package.
-Installation writes `.daisy-install.json` to identify its folder. Keep this file
-until uninstalling. `-RemoveSettings` removes Daisy's known files and leaves
-unrelated files in a custom installation folder alone.
 
 **Needs** 64-bit Windows 10 (1809) or Windows 11.
 
 ## What you get
 
 <p align="center">
-  <img src="docs/images/pill.png" alt="The compact pill with the aurora orb and clock" width="360">
+  <img src="docs/images/pill.png" alt="The compact notch with a sparkle and Daisy's eyes" width="360">
   <img src="docs/images/pill-music.png" alt="The pill with live audio bars while music plays" width="360">
 </p>
 
-The pill is a glance: an **aurora orb**, the time, and live **audio bars** when
-something is playing. Both take the colour of the album art. Hover it to open it.
+The compact notch shows a sparkle, Daisy's eyes and live **audio bars** while
+music is playing. Album artwork takes the leading spot when a track is loaded.
+Hover to open the panel.
 
 <p align="center">
-  <img src="docs/images/now.png" alt="The open island: music beside focus, tasks, date and weather" width="720">
+  <img src="docs/images/now.png" alt="The open island with music controls and a compact shortcut grid" width="720">
 </p>
 
-**Now** puts what you are listening to first, with your next task, focus timer,
-today's date and the weather beside it. Each one opens its own page. Scroll
-inside the island to move between pages. Every page has its own light.
+**Now** places music beside shortcuts for Oliver, File Shelf, Approvals,
+System, Modes, Calendar and Weather. Each shortcut opens its page or Tools tab.
+The sections stack on narrow screens.
 
 <p align="center">
   <img src="docs/images/weather.png" alt="Weather page" width="350">
@@ -179,7 +174,8 @@ To build `Daisy.exe`:
 powershell -File build_exe.ps1
 ```
 
-The result is `dist\Daisy.exe`. The README images are in `docs/images/`.
+The result is `dist\Daisy.exe`. `release\make_screenshots.py` regenerates the
+images in this README.
 
 ### AI permission requests (advanced)
 

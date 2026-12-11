@@ -28,7 +28,7 @@ class NotificationExpansionTests(unittest.TestCase):
         self.assertTrue(settle.settle_shell(w))
         self.assertEqual(w.current_state, 'Idle')
 
-    def test_replaced_notifications_fit_and_return_to_centered_clock(self):
+    def test_replaced_notifications_fit_and_return_to_centered_eyes(self):
         for style in ('Default', 'Liquid Glass', 'Notch Nook'):
             w = self.window(style)
             w.show_notification('Messages', 'A long title ' * 8, 'A long body ' * 15)
@@ -48,10 +48,10 @@ class NotificationExpansionTests(unittest.TestCase):
             w.revert_timer.timeout.emit()
             self.assertTrue(settle.settle_shell(w))
             self.assertEqual(w.current_state, 'Idle')
-            icon = QRect(w.status_icon.mapTo(w, QPoint()), w.status_icon.size())
-            text = QRect(w.pill_face().mapTo(w, QPoint()), w.pill_face().size())
+            icon = QRect(w.leading_spacer.mapTo(w, QPoint()), w.leading_spacer.size())
+            text = QRect(w.daisy_eyes.mapTo(w, QPoint()), w.daisy_eyes.size())
             self.assertLessEqual(abs(icon.united(text).united(QRect(w.trailing_slot.mapTo(w, QPoint()), w.trailing_slot.size())).center().x() - w.get_island_rect().center().x()), 1)
-            self.assertEqual(w.status_text.toolTip(), '')
+            self.assertTrue(w.focus_timer_label.isHidden())
 
 
 if __name__ == '__main__':

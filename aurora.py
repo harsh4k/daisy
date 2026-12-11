@@ -77,22 +77,11 @@ def paint_orb(painter, center, radius, seconds, tint):
     painter.restore()
 
 
-def bar_levels(seconds, count=6):
-    """Lively, never-repeating heights in 0..1 from a few incommensurate waves."""
-    levels = []
-    for index in range(count):
-        wave = (math.sin(seconds * (5.1 + index * 1.7) + index * 1.3) * .5
-                + math.sin(seconds * (8.3 + index * .9) + index * 2.7) * .3
-                + math.sin(seconds * (2.3 + index * .5)) * .2)
-        levels.append(max(0., min(1., .5 + .5 * wave)))
-    return levels
-
-
 def paint_bars(painter, rect, levels, tint, strength=1.):
     """Rounded bars rising from the centre line, lighter at the tips."""
     base = vivid(tint)
     count = len(levels)
-    width, gap = 2.4, 2.0
+    width, gap = 2.0, 1.6
     total = count * width + (count - 1) * gap
     left = rect.center().x() - total / 2
     painter.save()
@@ -140,24 +129,23 @@ class AudioBars(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(26, 22)
+        self.setFixedSize(22, 22)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAccessibleName('Now playing')
         self.state = 'Idle'
         self.tint = QColor('#FF3B5C')
         self.reduced_motion = False
-        self._start = time.monotonic()
         self._live, self._live_at = None, 0.
         self.timer = QTimer(self)
         self.timer.setInterval(BARS_FPS_MS)
         self.timer.timeout.connect(self.update)
         self.setVisible(False)
 
-    def set_state(self, state, tint=None):
+    def set_state(self, state, tint=None, *, suppressed=False):
         if tint is not None and QColor(tint).isValid():
             self.tint = QColor(tint)
         self.state = state
-        self.setVisible(state in ('Playing', 'Paused'))
+        self.setVisible(not suppressed and state in ('Playing', 'Paused'))
         self._sync()
         self.update()
 
@@ -195,7 +183,7 @@ class AudioBars(QWidget):
         painter = QPainter(self)
         if self.state == 'Playing' and not self.reduced_motion:
             real = self._live is not None and time.monotonic() - self._live_at < .4
-            levels = self._live if real else bar_levels(time.monotonic() - self._start, count=6)
+            levels = self._live if real else [0.] * 6
             strength = 1.
         else:
             levels = [.35, .55, .75, .6, .45, .3]

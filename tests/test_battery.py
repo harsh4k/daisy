@@ -41,7 +41,7 @@ class BatteryTests(unittest.TestCase):
         self.assertEqual(w.system_card.battery_value.text(), '—')
         self.assertFalse(w.battery_indicator.isVisible())
 
-    def test_compact_readout_only_while_charging_and_clock_stays_centred(self):
+    def test_compact_readout_only_while_charging_and_eyes_stay_centred(self):
         w = self.window({'motion_mode': 'reduced'})
         w.change_state('Idle')
         test_hover.APP.processEvents()
@@ -58,9 +58,9 @@ class BatteryTests(unittest.TestCase):
         test_hover.APP.processEvents()
         self.assertTrue(w.battery_indicator.isVisible())
         self.assertEqual(w.battery_indicator.text(), '42%')
-        icon = QRect(w.status_icon.mapTo(w, QPoint()), w.status_icon.size())
-        text = QRect(w.pill_face().mapTo(w, QPoint()), w.pill_face().size())
-        group = icon.united(text).united(QRect(w.trailing_slot.mapTo(w, QPoint()), w.trailing_slot.size()))  # leading slot, clock, trailing slot
+        icon = QRect(w.leading_spacer.mapTo(w, QPoint()), w.leading_spacer.size())
+        text = QRect(w.daisy_eyes.mapTo(w, QPoint()), w.daisy_eyes.size())
+        group = icon.united(text).united(QRect(w.trailing_slot.mapTo(w, QPoint()), w.trailing_slot.size()))  # leading slot, eyes, trailing slot
         shell = w.get_island_rect()
         self.assertLessEqual(abs(group.center().x() - shell.center().x()), 1,
                              'the clock must stay centred next to the readout')

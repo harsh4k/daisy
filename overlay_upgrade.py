@@ -16,7 +16,6 @@ from settings_controller import apply_preferences
 from settings_window import SettingsDialog
 from theme_tokens import get_theme
 from tools_panel import ToolsPanel
-from notification_inbox import NotificationInbox
 from approvals_panel import ApprovalsPanel
 from approval_setup import frozen_entries, install_hooks
 from notification_banner import summarize
@@ -36,8 +35,6 @@ class OverlayUpgradeMixin:
 
     def create_tools_panel(self):
         self.tools_panel = ToolsPanel(self.settings.get('shelf_paths', []))
-        self.notification_inbox = NotificationInbox()
-        self.tools_panel.tabs.addTab(self.notification_inbox, 'Inbox')
         self.approvals_panel = ApprovalsPanel()
         self.tools_panel.approvals_panel = self.approvals_panel
         self.approvals_tab = self.tools_panel.tabs.addTab(self.approvals_panel, 'Approvals')
@@ -285,17 +282,16 @@ class OverlayUpgradeMixin:
         # Only a running Daisy listens: never a half-built window, and never a test.
         wanted = (getattr(self, '_monitors_started', False)
                   and self.media_state == 'Playing' and self.isVisible() and not self.game_suspended
-                  and not self.reduced_motion and self.current_state == 'Idle')
+                  and not self.reduced_motion and self.current_state == 'Idle' and not self._voice_active)
         monitor = getattr(self, 'spectrum_monitor', None)
         if wanted and (monitor is None or not monitor.isRunning()):
             if monitor is None:
                 import audio_spectrum
                 monitor = self.spectrum_monitor = audio_spectrum.SpectrumMonitor(parent=self)
                 monitor.levels_ready.connect(self.on_spectrum)
-            if not monitor.error:      # an unsupported device is not retried
-                monitor.start()
+            monitor.start()
         elif not wanted and monitor is not None and monitor.isRunning():
-            monitor.stop()
+            monitor.stop(wait=False)
 
     def on_spectrum(self, levels):
         self.now_playing.set_levels(levels)   # the pill's bars only; the open island stays calm

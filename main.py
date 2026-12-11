@@ -36,7 +36,6 @@ from visual_shell import apply_visual_preferences, style_legacy_panels, STATIC_C
 from overlay_upgrade import OverlayUpgradeMixin
 from mode_wiring import ModeWiringMixin
 from oliver_wiring import OliverWiringMixin
-from idle_icon import IdleIcon, ICON_STYLES
 from aurora import AudioBars
 from stage_bar import StageBar, HEIGHT as BAR_HEIGHT
 from stage_pages import WeatherPage, CalendarPage
@@ -58,7 +57,7 @@ from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
                              QLabel, QMenu, QPushButton, 
                              QGridLayout, QFrame, QProgressBar, QInputDialog,
                              QDialog, QLineEdit, QListWidget, QListWidgetItem,
-                             QComboBox, QScrollArea, QMessageBox, QToolButton, QFileDialog)
+                             QComboBox, QScrollArea, QMessageBox, QToolButton)
 
                
 GLASS_ALPHA = 205  # Liquid Glass: how opaque the shell is, of 255
@@ -261,17 +260,6 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         self.settings["start_with_windows"] = self.settings.get("start_with_windows", True) is True
         delay = self.settings.get('autohide_delay', 10)
         self.settings['autohide_delay'] = delay if type(delay) is int and delay in (0, 5, 10, 30) else 10
-        icon = self.settings.get('idle_icon', 'Aurora')
-        version = self.settings.get('design_version')
-        if type(version) is not int or version < 2:
-            # The redesign replaces the plain clock and custom GIFs with the Aurora
-            # orb once; animated styles chosen on purpose stay, and any can be re-picked.
-            if icon in ('Clock', 'Custom GIF'):
-                icon = 'Aurora'
-            self.settings['design_version'] = 2
-        self.settings['idle_icon'] = icon if isinstance(icon, str) and icon in ICON_STYLES else 'Aurora'
-        if not isinstance(self.settings.get('custom_idle_icon'), str):
-            self.settings['custom_idle_icon'] = ''
         self.setStyleSheet(get_stylesheet(theme=self.theme))
 
     def save_settings(self):
@@ -306,7 +294,8 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
             self.flush_pending_notification()
 
     def flush_pending_notification(self):
-        if self._pending_notification and not self.is_dialog_open and not self.is_editing_tasks:
+        if (self._pending_notification and not self._voice_active
+                and not self.is_dialog_open and not self.is_editing_tasks):
             pending, self._pending_notification = self._pending_notification, None
             self.show_notification(*pending, force=True)
 
@@ -586,30 +575,29 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         self.content_opacity = self.content_layer
         ignite_motion.install(self)
         self.header_widget = QWidget(); self.header_widget.setFixedHeight(self.IDLE_H)
-        # Dynamic Island compact layout: a leading slot, the centred clock, and a
-        # trailing slot of the same width so the clock stays optically centred.
+        # Equal side slots keep the eyes centred with or without media.
         self.header_layout = QHBoxLayout(self.header_widget)
         self.header_layout.setContentsMargins(SPACING['inset'] - 2, 0, SPACING['inset'] - 2, 0)
         self.header_layout.setSpacing(SPACING['control'])
-        self.status_icon = IdleIcon(); self.status_icon.setObjectName("IconLabel"); self.status_icon.setFixedSize(22, 22)
-        self.status_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.leading_spacer = QWidget()
+        self.leading_spacer.setFixedSize(22, 22)
         self.album_art_thumb = QLabel(); self.album_art_thumb.setObjectName("AlbumThumb"); self.album_art_thumb.setFixedSize(22, 22)
         self.album_art_thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.album_art_thumb.hide()
-        self.status_text = QLabel(""); self.status_text.setObjectName("TitleLabel")
+        self.focus_timer_label = QLabel(""); self.focus_timer_label.setObjectName("FocusTimerLabel")
         self.daisy_eyes = DaisyEyes()
         self.daisy_eyes.hide()
-        # The battery sits beside the clock; a matching spacer keeps the clock centred.
+        # The battery sits beside the eyes; a matching spacer balances the readout.
         self.battery_spacer = QWidget(); self.battery_spacer.setFixedWidth(0); self.battery_spacer.hide()
         self.battery_indicator = QLabel(""); self.battery_indicator.setObjectName("BatteryLabel")
         self.battery_indicator.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         self.battery_indicator.setAccessibleName('Battery')
         self.battery_indicator.hide()
         self.header_layout.addWidget(self.battery_spacer)
-        self.header_layout.addWidget(self.status_icon, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.header_layout.addWidget(self.leading_spacer, 0, Qt.AlignmentFlag.AlignVCenter)
         self.header_layout.addWidget(self.album_art_thumb, 0, Qt.AlignmentFlag.AlignVCenter)
         self.header_layout.addStretch()
-        self.header_layout.addWidget(self.status_text, 0, Qt.AlignmentFlag.AlignCenter)
+        self.header_layout.addWidget(self.focus_timer_label, 0, Qt.AlignmentFlag.AlignCenter)
         self.header_layout.addWidget(self.daisy_eyes, 0, Qt.AlignmentFlag.AlignCenter)
         self.now_playing = AudioBars()
         self.trailing_slot = QWidget()
@@ -653,6 +641,7 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         self.stage_bar.home_requested.connect(lambda: self.select_feature('dashboard'))
         self.navigation = self.stage_bar
         self.create_oliver()
+        trailing.addWidget(self.oliver_pill)
         self.power_buttons = []
         button = QToolButton(objectName='PowerButton')
         button.setIcon(qta.icon('ph.power', color=self.theme['muted'], color_active=self.theme['text']))
@@ -667,11 +656,9 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         self.stage_bar.add_power(button)
         self.power_buttons.append(button)
         # Every page's entry point, in feature order.
-        glances = self.dashboard.glances
-        self.nav_buttons = [self.stage_bar.crumb, glances['weather'], glances['calendar'],
-                            glances['month'], glances['tools'],
+        self.nav_buttons = [self.stage_bar.crumb, *self.dashboard.glances.values(),
                             *([self.oliver_button] if self.oliver_enabled() else [])]
-        self.dashboard.glance_requested.connect(self.select_feature)
+        self.dashboard.glance_requested.connect(self.select_shortcut)
         self.navigation.hide()
         self.dashboard.hide()
         
@@ -747,9 +734,6 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
             self.media_monitor.set_preferred_source(self.settings['preferred_media_source'])
         self.key_monitor = KeyLockMonitor(self); self.key_monitor.lock_changed.connect(self.show_key_event)
         self.notif_monitor = NotificationMonitor(self); self.notif_monitor.notification_received.connect(self.show_notification)
-        if hasattr(self, 'notification_inbox'):
-            self.notif_monitor.notification_recorded.connect(self.record_notification)
-            self.notif_monitor.access_changed.connect(self.notification_inbox.set_access_note)
         
                                               
         loc = self.settings.get("location", "Varanasi, India")
@@ -891,7 +875,7 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
     def update_battery_indicator(self, state):
         """The charge readout only appears while the island is wide enough for it.
 
-        The compact pill is 180px and the clock needs it. The charging island is
+        The compact pill reserves its centre for the eyes. The charging island is
         wide, so the readout lives there and the level stays in the Overview card.
         """
         visible = bool(self.is_charging and state and state.get('percent') is not None
@@ -905,7 +889,7 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         self.battery_indicator.setText(f'{percent}%')
         self.battery_indicator.setToolTip(f'Battery {percent}%')
         self.battery_indicator.setAccessibleName(f'Battery {percent} percent, charging')
-        # The spacer balances the readout exactly, so the clock stays centred.
+        # The spacer balances the readout exactly, so the eyes stay centred.
         self.battery_spacer.setFixedWidth(self.battery_indicator.sizeHint().width())
 
     def trigger_charging_anim(self):
@@ -953,12 +937,6 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         if self.current_state == 'Notify' and not self.revert_timer.isActive():
             self.revert_timer.start(3500)
 
-    def record_notification(self, record):
-        """Keep a notification in the inbox only when the reader opted in."""
-        if not self.settings.get('notification_inbox_enabled'):
-            return
-        self.notification_inbox.add(record)
-
     def island_in_use(self):
         """The island is open and the pointer is on it, or it is still opening or closing."""
         return self.current_state == 'Hover' and (
@@ -968,7 +946,8 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
     def show_notification(self, app, title, text, force=False):
         if self.game_suspended or self.browser_mode:
             return
-        if self.is_dialog_open or self.is_editing_tasks or (self.island_in_use() and not force):
+        if (self._voice_active or self.is_dialog_open or self.is_editing_tasks
+                or (self.island_in_use() and not force)):
             # An island under the pointer used to collapse into a chip and a card, then fall
             # back to the pill. The notification waits and shows once the island closes.
             self._pending_notification = (app, title, text)
@@ -1029,10 +1008,7 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         return self.weather_page
 
     def update_weather(self, data):
-        self._weather = data
         self.weather_page.update_weather(data)
-        if self.current_state == 'Hover' and self.features[self.current_feature_index] == 'dashboard':
-            self.refresh_glances()
 
     def create_calendar_panel(self):
         self.calendar_panel_widget = QWidget()
@@ -1274,84 +1250,32 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
                 upcoming.append((when, task['name'], task['time']))
         return [(name, time) for _, name, time in sorted(upcoming)]
 
-    def pill_face(self):
-        """What sits at the centre of the compact pill: the clock text with a timer, else the eyes."""
-        return self.status_text if self.status_text.isVisible() else self.daisy_eyes
-
     def update_content(self):
         self.sync_spectrum()
         if hasattr(self, 'tools_panel'):
             self.tools_panel.tick()
-        if self.current_state == "Idle":
-            now = datetime.datetime.now()
-            ts = now.strftime("%I:%M %p").lstrip("0")
-            self.daisy_eyes.set_hour(now.hour)   # night makes the eyes sleepy
+        if self.current_state in ('Idle', 'Voice'):
+            self.daisy_eyes.set_hour(datetime.datetime.now().hour)
             timer_text = self.tools_panel.compact_text() if hasattr(self, 'tools_panel') else ''
-            # macOS menu-bar format: "Tue 2:07 PM".
-            self.status_text.setText(f"{now.strftime('%a')} {ts}" + (f' · {timer_text}' if timer_text else ''))
-            self.status_text.setToolTip('')
-            self.status_icon.set_color(self.theme['text'])
-            self.status_icon.set_tint(self.ambient_tint())
-            self.now_playing.set_state(self.media_state, self.ambient_tint())
+            tint = self.ambient_tint()
+            self.now_playing.set_state(self.media_state, tint, suppressed=self._voice_active)
             self.now_playing.set_reduced_motion(self.reduced_motion)
-            self.status_icon.set_style(self.settings['idle_icon'], self.settings['custom_idle_icon'])
-            self.status_icon.set_reduced_motion(self.reduced_motion)
-            self.status_icon.set_active(not self.game_suspended)
-            if hasattr(self, 'daisy_eyes'):
-                media_active = self.media_state in ('Playing', 'Paused')
-                self.album_art_thumb.setVisible(media_active)
-                self.status_icon.setVisible(not media_active)
-                # The eyes are the pill's face: always there, centred between the orb and the
-                # bars. The clock text only appears with a running focus timer.
-                self.daisy_eyes.setVisible(True)
-                self.status_text.setVisible(not media_active and bool(timer_text))
-                self.daisy_eyes.set_active(not self.game_suspended)
-                self.daisy_eyes.set_ambient_tint(self.ambient_tint())
+            media_active = self.media_state in ('Playing', 'Paused')
+            self.album_art_thumb.setVisible(media_active)
+            self.leading_spacer.setVisible(not media_active)
+            self.focus_timer_label.setText(timer_text)
+            self.focus_timer_label.setVisible(not media_active and bool(timer_text))
+            self.daisy_eyes.show()
+            self.daisy_eyes.set_ambient_tint(tint)
         elif self.current_state == 'Hover':
             self.refresh_stage_status()
-            if self.features[self.current_feature_index] == 'dashboard':
-                self.refresh_glances()
         self.update_island_region()
 
     def refresh_stage_status(self):
         self.stage_bar.set_status(self.battery_state, datetime.datetime.now().strftime('%I:%M %p').lstrip('0'))
 
-    def next_task(self, now=None):
-        """The first of today's tasks still ahead, by its listed time."""
-        now = now or datetime.datetime.now()
-        upcoming = []
-        for task in self.settings.get('tasks', []):
-            try:
-                when = datetime.datetime.strptime(task.get('time', ''), '%I:%M %p').time()
-            except ValueError:
-                continue
-            if when >= now.time():
-                upcoming.append((when, task))
-        return min(upcoming, key=lambda pair: pair[0])[1] if upcoming else None
-
-    def refresh_glances(self):
-        """Fill the Now page's glances from the timer, tasks, date and weather."""
-        panel, dash = self.tools_panel, self.dashboard
-        state = {'running': 'Running', 'paused': 'Paused'}.get(getattr(panel.timer, 'state', ''), 'Ready')
-        dash.set_glance('tools', 'Focus', f'{state} · {panel.minutes.value()} min',
-                        panel.time_text.text(), tint=self.theme['timer_accent'])
-        task = self.next_task()
-        if task:
-            dash.set_glance('calendar', task['name'], f"Today · {task['time']}", chevron=True)
-        else:
-            count = len(self.settings.get('tasks', []))
-            dash.set_glance('calendar', 'No more tasks today', f'{count} on your list', chevron=True)
-        now = datetime.datetime.now()
-        dash.set_glance('month', f"{now.strftime('%A')} {now.day}", now.strftime('%B %Y'), chevron=True)
-        weather = getattr(self, '_weather', None)
-        if weather:
-            dash.set_glance('weather', weather['city'], weather['desc'], weather['temp'], tint=self.theme['wash_sun'])
-        else:
-            dash.set_glance('weather', self.settings.get('location', 'Weather'), 'Loading weather…',
-                            tint=self.theme['wash_sun'])
-
     def ambient_tint(self):
-        """The orb and bars glow in the album's colour while music plays, else the accent."""
+        """The eyes and bars glow in the album's colour while music plays, else the accent."""
         album = self.album_accent_color
         if self.media_state in ('Playing', 'Paused') and album.isValid() and album.valueF() > .15:
             return album
@@ -1436,6 +1360,15 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
             self.on_timer_changed()
         self.change_state("Hover") if self.current_state != "Hover" else self.execute_liquid_transition()
 
+    def select_shortcut(self, name):
+        tab = {'files': self.tools_panel.shelf,
+               'approvals': self.approvals_panel, 'system': self.system_card, 'modes': self.modes_panel}.get(name)
+        if tab is None:
+            self.select_feature(name)
+        else:
+            self.tools_panel.tabs.setCurrentWidget(tab)
+            self.select_feature('tools')
+
     def _fit_feature_content(self):
         if self.current_state != 'Hover':
             return
@@ -1454,9 +1387,11 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         feature = self.features[self.current_feature_index]
         hover = self.current_state == "Hover"
         self.content_container.setVisible(self.current_state != 'Hidden')
-        self.header_widget.setVisible(self.current_state == 'Idle')
+        compact = self.current_state in ('Idle', 'Voice')
+        self.header_widget.setVisible(compact)
+        self.update_voice_indicator()
         self.notify_chip.setVisible(self.current_state == 'Notify')
-        self.status_icon.set_active(self.current_state == 'Idle' and not self.game_suspended)
+        self.daisy_eyes.set_active(compact and not self.game_suspended)
         self.navigation.setVisible(hover)
         self.feature_scroll.setVisible(hover)
         self.dashboard.setVisible(hover and feature == 'dashboard')
@@ -1475,8 +1410,6 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
             self.calendar_page.refresh(self.agenda())
         if hover:
             self.refresh_stage_status()
-            if feature == 'dashboard':
-                self.refresh_glances()
         if self.current_state == 'Notify':
             # The card carries the whole notification; the island shows who sent it.
             message = getattr(self, 'notification_message', self.event_text)
@@ -1536,7 +1469,7 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
 
     def keyPressEvent(self, event):
         if (event.key() == Qt.Key.Key_Escape and self.oliver_protects_panel()
-                and self.oliver_bridge.state in ('requesting', 'listening', 'draft')):
+                and (self._voice_active or self.oliver_bridge.state in ('requesting', 'listening', 'draft'))):
             self.oliver_bridge.cancel()
             event.accept()
             return
@@ -1586,7 +1519,7 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
             return
         local_cursor = self.mapFromGlobal(QCursor.pos())
         if self.browser_open:
-            target = self.get_island_rect().toAlignedRect()
+            target = self.get_island_rect().toAlignedRect().united(self.pointer_target_rect())
             target.setTop(0)  # Bridge the small gap between the edge and pill.
             if not target.contains(local_cursor) and not self.oliver_protects_panel():
                 self.close_browser_panel()
@@ -1600,6 +1533,13 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         if wanted != ex:
             ctypes.windll.user32.SetWindowLongW(hwnd, -20, wanted)
 
+    def pointer_target_rect(self):
+        target = self.shell_motion.target
+        if target is None or target[0] != self.current_state:
+            return self.get_island_rect().toAlignedRect()
+        width, height = target[2:4]
+        return QRect((self.width() - width) // 2, overlay_fit.island_top(self), width, height)
+
     def get_centered_x(self, width):
         sr = self.screen().availableGeometry(); return sr.x() + (sr.width() // 2) - (width // 2)
 
@@ -1612,7 +1552,7 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
             w, h = 850, 40
         elif self.current_state == 'Hidden':
             w, h = 96, 4
-        elif self.current_state == 'Idle':
+        elif self.current_state in ('Idle', 'Voice'):
             w, h = self.IDLE_W + (100 if self._timer_compact else 0), self.IDLE_H
         elif self.current_state == 'Notify':
             w, h = self.NOTIFY_W, self.NOTIFY_H
@@ -1638,7 +1578,8 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         kind = self.notification_kind if self.current_state == 'Notify' else None
         key = (self.current_state, feature, w, h, self.island_style, kind)
         self.shell_motion.transition(key, (w, h), apply_view,
-                                     reduced=getattr(self, 'reduced_motion', False))
+                                     reduced=self.reduced_motion or self.current_state == 'Voice',
+                                     live_page=feature == 'oliver')
 
     def has_keyboard_focus(self):
         focused = QApplication.focusWidget()
@@ -1647,10 +1588,10 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
 
     def change_state(self, new):
         if self.current_state == new: return
-        if new == 'Idle' and (self.is_editing_tasks or self.oliver_protects_panel() or
+        if new == 'Idle' and self.current_state != 'Voice' and (self.is_editing_tasks or self.oliver_protects_panel() or
                               (self.current_state not in ('Hidden', 'Notify') and self.has_keyboard_focus())):
             return
-        if new != 'Hover' and self.current_state == 'Hover' and self.features[self.current_feature_index] == 'oliver':
+        if new not in ('Hover', 'Voice') and self.current_state == 'Hover' and self.features[self.current_feature_index] == 'oliver':
             self.leave_oliver()
         previous, self.current_state = self.current_state, new
         motion_trace.record(self, 'state')
@@ -1668,21 +1609,6 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
         if self.current_state == 'Hidden' and self.idle_behavior.timeout == 0:
             self.change_state('Idle')
         self.save_settings()
-
-    def set_idle_icon(self, name, custom_path=None):
-        path = self.settings['custom_idle_icon'] if custom_path is None else custom_path
-        if name not in ICON_STYLES or not self.status_icon.set_style(name, path):
-            self.status_icon.set_style(self.settings['idle_icon'], self.settings['custom_idle_icon'])
-            return False
-        self.settings.update(idle_icon=name, custom_idle_icon=path)
-        self.update_feature_view()
-        self.save_settings()
-        return True
-
-    def choose_idle_gif(self):
-        path, _ = QFileDialog.getOpenFileName(self, 'Choose a looping icon', '', 'GIF animation (*.gif)')
-        if path and not self.set_idle_icon('Custom GIF', path):
-            QMessageBox.warning(self, APP_NAME, 'Choose a valid GIF animation. Your previous icon is unchanged.')
 
     def set_island_style(self, style):
         self.island_style = style
@@ -1776,7 +1702,7 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
                 self.revert_timer.stop()
                 self.shell_motion.cancel()
                 self.charging_anim.stop()
-                self.status_icon.set_active(False)
+                self.daisy_eyes.set_active(False)
                 self.hide()
                 self.sync_spectrum()
             return
@@ -1795,8 +1721,10 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
             self.check_browser_pointer()
             return
         if was_browser:
+            open_panel = self.browser_open and self.current_state == 'Hover'
             self.browser_open = False
-            if not self.is_dialog_open and not self.is_editing_tasks and not self.oliver_protects_panel():
+            if (not open_panel and not self.is_dialog_open and not self.is_editing_tasks
+                    and not self.oliver_protects_panel()):
                 self.current_state = 'Idle'
                 self.execute_liquid_transition()
         cursor_pos = QCursor.pos()
@@ -1854,8 +1782,8 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
             elif self.current_state == "Idle":
                 if hasattr(self, 'daisy_eyes'):
                     self.daisy_eyes.look_towards(cursor_pos)
-                local_y = self.mapFromGlobal(cursor_pos).y()
-                if local_y > 8:
+                local = self.mapFromGlobal(cursor_pos)
+                if local.y() > 8 and self.pointer_target_rect().adjusted(-12, -8, 12, 16).contains(local):
                     self.change_state("Hover")
             self.revert_timer.stop()
         else:
@@ -1894,13 +1822,6 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
                 action.setCheckable(True)
                 action.setChecked(self.settings['autohide_delay'] == seconds)
                 action.triggered.connect(lambda _, delay=seconds: self.set_autohide_delay(delay))
-            icons = menu.addMenu('Idle Icon')
-            for name in ICON_STYLES:
-                label = 'Choose custom GIF…' if name == 'Custom GIF' else ('Clock (no animation)' if name == 'Clock' else name)
-                action = icons.addAction(label)
-                action.setCheckable(True)
-                action.setChecked(self.settings['idle_icon'] == name)
-                action.triggered.connect(lambda _, choice=name: self.choose_idle_gif() if choice == 'Custom GIF' else self.set_idle_icon(choice))
             themes = menu.addMenu("Theme")
             for name in THEMES:
                 action = themes.addAction(name)
@@ -1943,7 +1864,7 @@ class DynamicIsland(OliverWiringMixin, ModeWiringMixin, OverlayUpgradeMixin, QWi
     def closeEvent(self, event):
         self.oliver_bridge.close()
         self.shutdown_modes()
-        self.status_icon.set_active(False)
+        self.daisy_eyes.set_active(False)
         self._pending_notification_timer.stop()
         for timer in (self.power_timer, self.master_timer, self.anim_timer, self.hit_timer, self.revert_timer):
             timer.stop()

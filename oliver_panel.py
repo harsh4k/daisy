@@ -4,6 +4,7 @@ from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPlainTextEdit, QPus
 import qtawesome as qta
 
 from oliver_bridge import IN_PROGRESS, PROMPT_ACTIONS, valid_prompt
+from oliver_pill import OliverPill, VOICE_STATES
 from ui_tokens import SPACING, font_css
 
 
@@ -11,6 +12,10 @@ LABELS = {
     'connecting': ('Connecting to Oliver…', 'Starting the Windows voice helper.'),
     'requesting': ('Starting microphone…', 'Speak when Daisy says it is listening.'),
     'listening': ('Listening…', 'Say one command. Oliver stops after eight seconds.'),
+    'voice_checking': ('Hearing speech…', 'Checking for “Oliver”.'),
+    'voice_listening': ('Listening…', 'Speak naturally. Say “stop” when done.'),
+    'voice_thinking': ('Thinking…', 'Working on your request.'),
+    'voice_speaking': ('Speaking…', 'Oliver is replying.'),
     'draft': ('Review command', 'Check what Oliver heard before continuing.'),
     'cancelling': ('Stopping…', ''),
     'submitting': ('Sending…', 'Oliver is submitting your confirmed request.'),
@@ -20,6 +25,7 @@ LABELS = {
 }
 REVIEW = {
     'notepad': ('Open Notepad', 'Oliver will ask your paired Windows worker to open Notepad.'),
+    'open_app': ('Open app', 'Oliver will open the app shown below on this PC.'),
     'claude_site': ('Open Claude', 'Oliver will open Claude in your default browser.'),
     'claude': ('Send to Claude', 'Check or edit the prompt before sending it to Claude.'),
     'claude_site_and_prompt': ('Open and send', 'Oliver will open Claude and send this prompt through your configured account.'),
@@ -48,8 +54,11 @@ class OliverPanel(QWidget):
         self.icon.setFixedSize(24, 24)
         self.title = QLabel(objectName='OliverTitle')
         self.title.setTextFormat(Qt.TextFormat.PlainText)
+        self.activity_pill = OliverPill()
+        self.activity_pill.hide()
         heading.addWidget(self.icon)
         heading.addWidget(self.title, 1)
+        heading.addWidget(self.activity_pill)
         layout.addLayout(heading)
         self.detail = QLabel(objectName='OliverDetail')
         self.detail.setTextFormat(Qt.TextFormat.PlainText)
@@ -124,19 +133,29 @@ class OliverPanel(QWidget):
         self.text.setVisible(state in ('draft', 'result'))
         self.listen.setVisible(state not in IN_PROGRESS and state != 'connecting')
         self.listen.setEnabled(self._connected)
-        self.cancel.setVisible(state in ('requesting', 'listening', 'draft'))
+        self.cancel.setVisible(state in ('requesting', 'listening', 'draft') or state in VOICE_STATES)
         self.confirm.setVisible(state == 'draft')
+        live_meter = state in VOICE_STATES or state == 'voice_checking'
+        if live_meter:
+            self.activity_pill.set_activity(state)
+        else:
+            self.activity_pill.set_levels(None)
+        self.activity_pill.setVisible(live_meter)
         configurable = state not in IN_PROGRESS and state != 'connecting'
         self.helper.setEnabled(configurable)
         self.wake.setEnabled(configurable and self._connected)
         self._validate()
+
+    def set_levels(self, levels):
+        self.activity_pill.set_levels(levels)
 
     def _validate(self):
         text = self.text.toPlainText()
         valid = self._action not in PROMPT_ACTIONS or valid_prompt(text)
         self.confirm.setEnabled(self._state == 'draft' and valid)
 
-    def set_theme(self, theme):
+    def set_theme(self, theme, reduced=False):
+        self.activity_pill.set_style(theme, reduced)
         self.icon.setPixmap(qta.icon('ph.microphone', color=theme['text']).pixmap(22, 22))
         self.setStyleSheet(f'''
             QWidget#OliverPanel {{ background: transparent; }}

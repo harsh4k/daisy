@@ -62,15 +62,11 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('Cannot save', dialog.error_label.text())
         self.assertEqual(dialog.draft['theme'], 'Rose')
 
-    def test_invalid_gif_and_bad_rules_are_not_committed(self):
+    def test_bad_rules_are_not_committed(self):
         dialog = self.dialog()
-        dialog.controls['idle_icon'].setCurrentText('Custom GIF')
-        dialog.controls['custom_idle_icon'].setText('missing.gif')
-        self.assertFalse(dialog.apply_changes())
-        self.assertEqual(self.saved, [])
-        dialog.controls['idle_icon'].setCurrentText('Clock')
         dialog.draft['app_rules'] = {'not/exe.exe': 'hidden'}
         self.assertFalse(dialog.apply_changes())
+        self.assertEqual(self.saved, [])
 
     def test_malformed_settings_migrate_in_draft_only(self):
         self.original.update(theme=[], app_rules=[], autohide_delay=-1,
@@ -95,7 +91,7 @@ class SettingsTests(unittest.TestCase):
         dialog = self.dialog()
         for key, value in (('autohide_delay', True), ('autohide_delay', 8),
                            ('compatibility_mode', 'yes'), ('start_with_windows', 1),
-                           ('preferred_media_source', []), ('custom_idle_icon', None),
+                           ('preferred_media_source', []),
                            ('theme', []), ('timer_default_minutes', 181)):
             draft = copy.deepcopy(dialog.draft)
             draft[key] = value

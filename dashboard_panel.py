@@ -1,13 +1,8 @@
-"""The open island's Now page (Stage): music leads, glances beside it open pages.
-
-There is no dock. What is playing sits on the left with its artwork, scrubber
-and transport; four glances on the right (focus, next task, calendar, weather)
-each open their own page. System usage lives in Tools → System.
-"""
+"""Now pairs the music controls with shortcuts to Daisy's tools."""
 from PyQt6.QtCore import Qt, QSize, QRectF, pyqtSignal
 import qtawesome as qta
 from PyQt6.QtGui import QPainter, QPainterPath, QPixmap
-from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QPushButton, QHBoxLayout, QVBoxLayout, QGridLayout
+from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QPushButton, QBoxLayout, QHBoxLayout, QVBoxLayout, QGridLayout
 
 from theme_tokens import get_theme
 from ui_tokens import font, font_css
@@ -17,9 +12,12 @@ from glance import GlanceButton
 
 ART = 96
 ART_RADIUS = 18
-# Glances in the order they read, each opening a feature page.
-GLANCES = (('tools', 'ph.timer'), ('calendar', 'ph.check-square'),
-           ('month', 'ph.calendar-blank'), ('weather', 'ph.cloud-sun'))
+GLANCES = (
+    ('oliver', 'Oliver', 'ph.microphone'), ('files', 'File Shelf', 'ph.folder-simple'),
+    ('approvals', 'Approvals', 'ph.shield-check'),
+    ('system', 'System', 'ph.cpu'), ('modes', 'Modes', 'ph.sliders-horizontal'),
+    ('month', 'Calendar', 'ph.calendar-blank'), ('weather', 'Weather', 'ph.cloud-sun'),
+)
 
 
 def rounded(pixmap, size, radius):
@@ -53,7 +51,7 @@ class DashboardPanel(QWidget, MediaControls):
         self.setObjectName('Dashboard')
         self.setFixedSize(584, 208)
         self._source_raw, self._media_title, self._artwork_data = '', '', b''
-        self.setAccessibleName('Now: music and glances')
+        self.setAccessibleName('Now: music and shortcuts')
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(20)
@@ -141,23 +139,40 @@ class DashboardPanel(QWidget, MediaControls):
         grid.setColumnStretch(1, 1)
 
     def _build_glances(self):
-        column = QVBoxLayout(self.glance_column)
+        column = QGridLayout(self.glance_column)
         column.setContentsMargins(16, 0, 0, 0)
-        column.setSpacing(2)
+        column.setSpacing(7)
+        column.setColumnStretch(0, 1)
+        column.setColumnStretch(1, 1)
         self.glances = {}
-        for key, icon in GLANCES:
-            button = GlanceButton(key, icon)
+        for index, (key, label, icon) in enumerate(GLANCES):
+            button = GlanceButton(key, label, icon)
             button.clicked.connect(lambda _, k=key: self.glance_requested.emit(k))
-            column.addWidget(button)
+            column.addWidget(button, index // 2, index % 2)
             self.glances[key] = button
-        column.addStretch()
+        column.setRowStretch(4, 1)
 
-    def set_glance(self, key, title, detail, value='', chevron=False, tint=None):
-        self.glances[key].set_content(title, detail, value, chevron, tint)
+    def remove_glance(self, key):
+        """Drop one shortcut and close the gap in the grid."""
+        grid = self.glance_column.layout()
+        for button in self.glances.values():
+            grid.removeWidget(button)
+        self.glances.pop(key).hide()
+        for index, button in enumerate(self.glances.values()):
+            grid.addWidget(button, index // 2, index % 2)
 
     def set_available_width(self, width):
         self.setFixedWidth(min(584, max(0, width)))
-        self.glance_column.setFixedWidth(min(268, max(180, int(self.width() * .46))))
+        stacked = self.width() < 520
+        direction = QBoxLayout.Direction.TopToBottom if stacked else QBoxLayout.Direction.LeftToRight
+        self.layout().setDirection(direction)
+        self.setFixedHeight(428 if stacked else 208)
+        self.glance_column.setFixedWidth(self.width() if stacked else min(268, int(self.width() * .46)))
+        self.glance_column.layout().setContentsMargins(*(0, 12, 0, 0) if stacked else (16, 0, 0, 0))
+        if self.glance_column.property('stacked') != stacked:
+            self.glance_column.setProperty('stacked', stacked)
+            self.glance_column.style().unpolish(self.glance_column)
+            self.glance_column.style().polish(self.glance_column)
 
     def update_media(self, state, title, artist, accent):
         active = state in ('Playing', 'Paused') and bool(title)
@@ -219,6 +234,7 @@ class DashboardPanel(QWidget, MediaControls):
             QWidget#Dashboard {{ background: transparent; }}
             QFrame#Card {{ background: transparent; border: none; }}
             QFrame#Glances {{ background: transparent; border: none; border-left: 1px solid {t['border']}; }}
+            QFrame#Glances[stacked="true"] {{ border-left: none; border-top: 1px solid {t['border']}; }}
             QLabel {{ color: {t['text']}; {font_css('body')} background: transparent; border: none; }}
             QLabel#Eyebrow {{ color: {t['muted']}; }}
             QLabel#Muted, QLabel#Time {{ color: {t['muted']}; {font_css('secondary')} }}

@@ -33,13 +33,12 @@ class VisualShellTests(unittest.TestCase):
         self.assertEqual([a.text() for a in w.power_buttons[0].menu().actions()], ['Sleep', 'Restart PC', 'Shut down'])
 
     def test_reduced_motion_applies_immediately_and_stops_loops(self):
-        w = self.window({'motion_mode':'reduced', 'idle_icon':'Daisy', 'decorative_effects_enabled':True})
+        w = self.window({'motion_mode':'reduced', 'decorative_effects_enabled':True})
         self.assertTrue(hasattr(w, 'apply_visual_preferences'))
         w.change_state('Hover')
         self.assertEqual((w.island_w, w.island_h), (624, 272))
         self.assertFalse(w.anim_timer.isActive())
-        self.assertFalse(w.status_icon.loop_timer.isActive())
-        self.assertEqual(w.settings['idle_icon'], 'Daisy')
+        self.assertFalse(w.daisy_eyes._anim_timer.isActive())
 
     def test_repeated_target_does_not_restart_and_interruptions_settle(self):
         w = self.window({'motion_mode':'full'})

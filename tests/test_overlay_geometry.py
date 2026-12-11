@@ -11,7 +11,7 @@ class OverlayGeometryTests(unittest.TestCase):
         self.addCleanup(fixture.doCleanups)
         return fixture.window(config)
 
-    def test_compact_clock_group_is_centered_on_both_axes(self):
+    def test_compact_eye_group_is_centered_on_both_axes(self):
         for style in ('Default', 'Liquid Glass', 'Notch Nook'):
             w = self.window({'island_style': style})
             for hour in (1, 11, 23):
@@ -20,15 +20,15 @@ class OverlayGeometryTests(unittest.TestCase):
                     clock.now.return_value = fixed
                     w.update_content()
                 test_hover.APP.processEvents()
-                icon = QRect(w.status_icon.mapTo(w, QPoint()), w.status_icon.size())
-                text = QRect(w.pill_face().mapTo(w, QPoint()), w.pill_face().size())
-                group = icon.united(text).united(QRect(w.trailing_slot.mapTo(w, QPoint()), w.trailing_slot.size()))  # leading slot, clock, trailing slot
+                icon = QRect(w.leading_spacer.mapTo(w, QPoint()), w.leading_spacer.size())
+                text = QRect(w.daisy_eyes.mapTo(w, QPoint()), w.daisy_eyes.size())
+                group = icon.united(text).united(QRect(w.trailing_slot.mapTo(w, QPoint()), w.trailing_slot.size()))  # leading slot, eyes, trailing slot
                 shell = w.get_island_rect()
                 self.assertLessEqual(abs(group.center().x() - shell.center().x()), 1)
                 self.assertLessEqual(abs(group.center().y() - shell.center().y()), 1)
                 self.assertTrue(shell.toAlignedRect().contains(group))
 
-    def test_clock_starts_inside_shell_without_hover_in_each_window_mode(self):
+    def test_eyes_start_inside_shell_without_hover_in_each_window_mode(self):
         for compatibility in (False, True):
             for style in ('Default', 'Liquid Glass', 'Notch Nook'):
                 with self.subTest(compatibility=compatibility, style=style):
@@ -37,7 +37,7 @@ class OverlayGeometryTests(unittest.TestCase):
                     shell = w.get_island_rect().toAlignedRect()
                     self.assertEqual(w.current_state, 'Idle')
                     self.assertEqual(w.island_root.geometry(), shell)
-                    text = QRect(w.pill_face().mapTo(w, QPoint()), w.pill_face().size())
+                    text = QRect(w.daisy_eyes.mapTo(w, QPoint()), w.daisy_eyes.size())
                     self.assertTrue(shell.contains(text), (shell, text))
 
     def test_native_host_rounding_is_disabled_when_shown(self):

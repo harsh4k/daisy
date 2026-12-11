@@ -28,7 +28,6 @@ class AnimationOptionTests(unittest.TestCase):
         w.change_state(state)
         self.assertTrue(settle.settle_shell(w, 300))
         w.daisy_eyes.set_reduced_motion(True)  # the eyes breathe; the effect is what is compared
-        w.status_icon.set_reduced_motion(True)
         return w
 
     def test_choosing_an_effect_from_the_menu_turns_effects_on(self):

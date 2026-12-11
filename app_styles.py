@@ -8,7 +8,7 @@ def get_stylesheet(theme=None):
     return f'''
     QWidget#IslandWidget, QWidget#IslandRoot {{ background: transparent; border: none; }}
     QLabel {{ color: {t['text']}; {font_css('body')} }}
-    QLabel#TitleLabel {{ {font_css('title')} }}
+    QLabel#TitleLabel, QLabel#FocusTimerLabel {{ {font_css('title')} }}
     QLabel#SubtitleLabel, QLabel#PerfLabel {{ {font_css('secondary')} color: {t['muted']}; }}
     QPushButton {{ {font_css('body')} color: {t['text']}; background: {t['surface']}; border: 1px solid transparent; border-radius: 8px; padding: 6px 12px; min-height: 18px; }}
     QPushButton:hover {{ background: {t['hover']}; }}
